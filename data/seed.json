@@ -1,0 +1,79 @@
+{
+  "users": [
+    {"id":"u1","name":"Christian","postalCode":"80803","city":"München"},
+    {"id":"u2","name":"Mara","postalCode":"81541","city":"München"},
+    {"id":"u3","name":"Tobias","postalCode":"86150","city":"Augsburg"}
+  ],
+  "beers": [
+    {
+      "id":"b1",
+      "ownerId":"u1",
+      "name":"Hopfenhieb",
+      "style":"Hazy IPA",
+      "brewDate":"2026-08-22",
+      "abv":"6.0",
+      "originalGravity":"15.0 °P",
+      "description":"Citra, Amarillo, Krush, Simcoe, Cascade und Callista. Fruchtig, aber mit Bierkante.",
+      "location":{"postalCode":"80803","city":"München"},
+      "bottles":4,
+      "pickupAvailable":true,
+      "shippingAvailable":true,
+      "shippingCost":6.99,
+      "exchangeType":"beer",
+      "exchangeWanted":"Gerne ein eigenes Bier im Austausch.",
+      "available":true,
+      "createdAt":"2026-08-14T08:00:00.000Z"
+    },
+    {
+      "id":"b2",
+      "ownerId":"u2",
+      "name":"Isar Lager",
+      "style":"Helles",
+      "brewDate":"2026-07-18",
+      "abv":"5.1",
+      "originalGravity":"12.4 °P",
+      "description":"Klassisches Helles mit Tettnanger und langer kalter Reifung.",
+      "location":{"postalCode":"81541","city":"München"},
+      "bottles":2,
+      "pickupAvailable":true,
+      "shippingAvailable":false,
+      "shippingCost":null,
+      "exchangeType":"free",
+      "exchangeWanted":"Nichts. Eine ehrliche Bewertung reicht.",
+      "available":true,
+      "createdAt":"2026-08-13T09:00:00.000Z"
+    },
+    {
+      "id":"b3",
+      "ownerId":"u3",
+      "name":"Kellerkind",
+      "style":"Dunkles Lager",
+      "brewDate":"2026-07-04",
+      "abv":"5.4",
+      "originalGravity":"13.2 °P",
+      "description":"Malziges dunkles Lager. Der aktuelle Sud ist bereits komplett vergeben.",
+      "location":{"postalCode":"86150","city":"Augsburg"},
+      "bottles":0,
+      "pickupAvailable":true,
+      "shippingAvailable":true,
+      "shippingCost":7.49,
+      "exchangeType":"agreement",
+      "exchangeWanted":"Tausch gerne nach Absprache.",
+      "available":false,
+      "createdAt":"2026-08-10T09:00:00.000Z"
+    }
+  ],
+  "requests": [
+    {
+      "id":"q1",
+      "beerId":"b2",
+      "requesterId":"u1",
+      "handover":"pickup",
+      "offer":"Ich bringe eine Flasche IPA mit.",
+      "message":"Ich würde das Helle gerne probieren.",
+      "status":"accepted",
+      "createdAt":"2026-08-13T12:00:00.000Z"
+    }
+  ],
+  "reviews": []
+}

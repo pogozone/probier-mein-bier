@@ -1,0 +1,25 @@
+manifestVersion: "1"
+
+app:
+  name: probier-mein-bier
+  displayName: "Probier mein Bier"
+  version: "0.2.0"
+
+docker:
+  dockerfile: Dockerfile
+  context: .
+
+runtime:
+  type: node
+  port: 3411
+  healthcheck: /api/bootstrap
+
+database:
+  type: mongodb
+  database: probier_mein_bier
+
+environment:
+  NODE_ENV: production
+  PORT: "3411"
+  MONGODB_URI: mongodb://mongodb:27017
+  MONGODB_DB: probier_mein_bier

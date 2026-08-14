@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Probier mein Bier</title>
+  <meta name="description" content="Bier tauschen. Blind bewerten. Besser brauen.">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#market"><span class="brand-mark">PMB</span><span>Probier mein Bier</span></a>
+    <nav>
+      <button class="nav-link active" data-view="market">Alle Biere</button>
+      <button class="nav-link" data-view="mine">Meine Werkbank</button>
+      <button class="nav-link" data-view="new">Bier einstellen</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Homebrew-Feedback ohne Schulterklopfen</p>
+      <h1>Bier tauschen.<br>Blind bewerten.<br><em>Besser brauen.</em></h1>
+      <p>Kein Social Network. Kein Sternchenzirkus. Nur Sude, Flaschen und strukturierte Reviews.</p>
+    </section>
+
+    <section id="flash" class="flash" hidden></section>
+    <section id="app" aria-live="polite"></section>
+  </main>
+
+  <dialog id="dialog"></dialog>
+  <script src="/app.js" defer></script>
+</body>
+</html>
