@@ -1,8 +1,8 @@
 {
   "name": "probier-mein-bier",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Kleines MVP für Biertausch und strukturiertes Homebrew-Feedback",
+  "description": "Probier mein Bier – kleines MVP für Biertausch und strukturiertes Homebrew-Feedback",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-labelledby="title desc">
+  <title id="title">Kupferner Braukessel mit Hopfen und Gerste</title>
+  <desc id="desc">Jugendstilartige Illustration eines kupferfarbenen Braukessels, eingerahmt von Hopfenranken und Gerstenähren.</desc>
+  <defs>
+    <linearGradient id="copper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0c090"/>
+      <stop offset="0.25" stop-color="#c97943"/>
+      <stop offset="0.55" stop-color="#a7562f"/>
+      <stop offset="0.8" stop-color="#d99762"/>
+      <stop offset="1" stop-color="#7e3d24"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7d2aa"/>
+      <stop offset="1" stop-color="#8a4428"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0" stop-color="#fffdf4" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#efe5ce" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <circle cx="360" cy="350" r="300" fill="url(#glow)"/>
+
+  <!-- Art nouveau arch -->
+  <path d="M116 438C74 309 123 156 252 90c40-21 78-30 108-32 30 2 68 11 108 32 129 66 178 219 136 348" fill="none" stroke="#315b4b" stroke-width="9" stroke-linecap="round"/>
+  <path d="M142 438C108 327 147 192 260 132c34-18 68-26 100-28 32 2 66 10 100 28 113 60 152 195 118 306" fill="none" stroke="#adc3a3" stroke-width="4"/>
+
+  <!-- Hop vine left -->
+  <path d="M126 453c-22-67-18-145 17-214 18-35 41-64 70-88" fill="none" stroke="#4c745c" stroke-width="8" stroke-linecap="round"/>
+  <g fill="#71906b" stroke="#315b4b" stroke-width="3">
+    <path d="M151 342c-35-13-50-43-38-69 31 2 57 21 63 50-4 10-12 16-25 19z"/>
+    <path d="M168 282c-29-21-35-52-18-73 30 9 50 34 49 63-6 9-16 13-31 10z"/>
+    <path d="M194 226c-21-27-19-57 2-73 27 15 41 43 32 70-9 8-20 9-34 3z"/>
+  </g>
+  <g transform="translate(126 392) rotate(-12)">
+    <path d="M0 0c-23-18-26-44-8-61 20-19 51-15 65 8 16 26 4 56-23 68C21 20 10 15 0 0z" fill="#85a379" stroke="#315b4b" stroke-width="3"/>
+    <path d="M7-43l34 31M-1-28l46 8M10-12l29-28" stroke="#315b4b" stroke-width="2.5" opacity=".8"/>
+  </g>
+
+  <!-- Hop vine right -->
+  <path d="M594 453c22-67 18-145-17-214-18-35-41-64-70-88" fill="none" stroke="#4c745c" stroke-width="8" stroke-linecap="round"/>
+  <g fill="#71906b" stroke="#315b4b" stroke-width="3">
+    <path d="M569 342c35-13 50-43 38-69-31 2-57 21-63 50 4 10 12 16 25 19z"/>
+    <path d="M552 282c29-21 35-52 18-73-30 9-50 34-49 63 6 9 16 13 31 10z"/>
+    <path d="M526 226c21-27 19-57-2-73-27 15-41 43-32 70 9 8 20 9 34 3z"/>
+  </g>
+  <g transform="translate(594 392) scale(-1 1) rotate(-12)">
+    <path d="M0 0c-23-18-26-44-8-61 20-19 51-15 65 8 16 26 4 56-23 68C21 20 10 15 0 0z" fill="#85a379" stroke="#315b4b" stroke-width="3"/>
+    <path d="M7-43l34 31M-1-28l46 8M10-12l29-28" stroke="#315b4b" stroke-width="2.5" opacity=".8"/>
+  </g>
+
+  <!-- Barley -->
+  <g fill="none" stroke="#b58d4c" stroke-linecap="round">
+    <path d="M192 523c-34-71-47-147-38-226" stroke-width="6"/>
+    <path d="M528 523c34-71 47-147 38-226" stroke-width="6"/>
+    <g stroke-width="5">
+      <path d="M157 326l-31-22M158 350l-36-13M160 375l-38-4M165 401l-36 6M173 426l-31 15"/>
+      <path d="M563 326l31-22M562 350l36-13M560 375l38-4M555 401l36 6M547 426l31 15"/>
+    </g>
+    <g stroke-width="3.5" opacity=".9">
+      <path d="M130 304l-4-24M122 337l-12-20M122 371l-17-14M129 407l-21-7M141 441l-22 1"/>
+      <path d="M590 304l4-24M598 337l12-20M598 371l17-14M591 407l21-7M579 441l22 1"/>
+    </g>
+  </g>
+
+  <!-- Kettle -->
+  <g>
+    <ellipse cx="360" cy="542" rx="168" ry="34" fill="#24493c" opacity=".15"/>
+    <path d="M238 318h244l-18 196c-4 47-45 82-92 82h-24c-47 0-88-35-92-82z" fill="url(#copper)" stroke="#6e341f" stroke-width="8"/>
+    <path d="M253 357c63 26 151 26 214 0" fill="none" stroke="#f5c79b" stroke-width="8" opacity=".55"/>
+    <path d="M267 495c61 24 125 24 186 0" fill="none" stroke="#713722" stroke-width="6" opacity=".6"/>
+    <ellipse cx="360" cy="318" rx="128" ry="32" fill="url(#rim)" stroke="#6e341f" stroke-width="8"/>
+    <ellipse cx="360" cy="312" rx="99" ry="20" fill="#5e3426" stroke="#4a2a21" stroke-width="5"/>
+    <ellipse cx="360" cy="310" rx="78" ry="13" fill="#f1d58b" opacity=".9"/>
+    <path d="M240 365c-46 8-69 42-65 77 4 37 32 58 74 61" fill="none" stroke="#7e3d24" stroke-width="16" stroke-linecap="round"/>
+    <path d="M480 365c46 8 69 42 65 77-4 37-32 58-74 61" fill="none" stroke="#7e3d24" stroke-width="16" stroke-linecap="round"/>
+    <path d="M240 365c-40 10-57 37-54 67 3 30 24 48 61 52" fill="none" stroke="#d99762" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+    <path d="M480 365c40 10 57 37 54 67-3 30-24 48-61 52" fill="none" stroke="#d99762" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+    <circle cx="360" cy="447" r="43" fill="#f0d7a6" stroke="#6e341f" stroke-width="6"/>
+    <path d="M334 447h52M360 421v52" stroke="#9b5d32" stroke-width="6" opacity=".6"/>
+    <path d="M272 527h176" stroke="#6e341f" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <!-- Steam -->
+  <g fill="none" stroke="#8aa594" stroke-width="6" stroke-linecap="round" opacity=".72">
+    <path d="M318 275c-21-31 24-39 3-72"/>
+    <path d="M360 267c-24-38 26-50 2-91"/>
+    <path d="M404 276c-17-31 21-38 7-69"/>
+  </g>
+
+  <!-- Bottom flourish -->
+  <path d="M202 620c47 28 92 41 158 42 66-1 111-14 158-42" fill="none" stroke="#315b4b" stroke-width="7" stroke-linecap="round"/>
+  <path d="M269 624c27 33 56 46 91 46 35 0 64-13 91-46" fill="none" stroke="#b58d4c" stroke-width="4"/>
+  <circle cx="360" cy="668" r="6" fill="#b58d4c"/>
+</svg>

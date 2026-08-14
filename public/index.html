@@ -9,24 +9,62 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="#market"><span class="brand-mark">PMB</span><span>Probier mein Bier</span></a>
-    <nav>
-      <button class="nav-link active" data-view="market">Alle Biere</button>
+    <a class="brand" href="#market" aria-label="Probier mein Bier – Startseite">
+      <span class="brand-ornament" aria-hidden="true"></span>
+      <span class="brand-copy">
+        <strong>Probier <i>mein</i> Bier</strong>
+        <small>Homebrew · Tausch · Feedback</small>
+      </span>
+    </a>
+
+    <nav aria-label="Hauptnavigation">
+      <button class="nav-link active" data-view="market">Biere entdecken</button>
       <button class="nav-link" data-view="mine">Meine Werkbank</button>
-      <button class="nav-link" data-view="new">Bier einstellen</button>
+      <button class="nav-link nav-link-primary" data-view="new">Bier einstellen</button>
     </nav>
   </header>
 
   <main>
-    <section class="hero">
-      <p class="eyebrow">Homebrew-Feedback ohne Schulterklopfen</p>
-      <h1>Bier tauschen.<br>Blind bewerten.<br><em>Besser brauen.</em></h1>
-      <p>Kein Social Network. Kein Sternchenzirkus. Nur Sude, Flaschen und strukturierte Reviews.</p>
+    <section class="hero" id="market">
+      <div class="hero-copy">
+        <p class="eyebrow">Für Hobbybrauer mit Geschmack an ehrlichem Feedback</p>
+        <h1>Selber brauen.<br><em>Teilen. Probieren.</em></h1>
+        <p class="hero-lead">Stell deinen Sud ins Regal, tausche eine Flasche und erfahre, wie dein Bier wirklich ankommt. Strukturiert, blind und ohne höfliches Schulterklopfen.</p>
+        <div class="hero-actions">
+          <button class="hero-btn hero-btn-primary" data-view="market">Biere entdecken <span aria-hidden="true">→</span></button>
+          <button class="hero-btn" data-view="new">Bier einstellen <span aria-hidden="true">＋</span></button>
+        </div>
+        <div class="hero-steps" aria-label="So funktioniert Probier mein Bier">
+          <span><b>01</b> Sud einstellen</span>
+          <span><b>02</b> Flasche tauschen</span>
+          <span><b>03</b> Blind bewerten</span>
+        </div>
+      </div>
+
+      <figure class="hero-art" aria-label="Kupferner Braukessel mit Hopfen und Gerste">
+        <div class="hero-art-image">
+          <img src="/assets/kupferkessel.png" alt="Kupferner Braukessel mit Bierglas, Hopfen und Gerstenähren">
+        </div>
+        <figcaption>
+          <span class="seal-small">Probieren</span>
+          <strong>Gutes Bier entsteht nicht nur im Kessel.</strong>
+          <small>Sondern auch im Austausch.</small>
+        </figcaption>
+      </figure>
     </section>
+
+    <div class="botanical-rule" aria-hidden="true">
+      <span></span><i></i><span></span>
+    </div>
 
     <section id="flash" class="flash" hidden></section>
     <section id="app" aria-live="polite"></section>
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-mark" aria-hidden="true"></div>
+    <span><strong>Probier mein Bier</strong> · Für Hobbybrauer mit Durst auf ehrliches Feedback.</span>
+  </footer>
 
   <dialog id="dialog"></dialog>
   <script src="/app.js" defer></script>
