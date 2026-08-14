@@ -11,8 +11,12 @@ const user = id => state.data.users.find(item => item.id === id);
 const beer = id => state.data.beers.find(item => item.id === id);
 const reviewForRequest = id => state.data.reviews.find(review => review.requestId === id);
 
+const API_BASE = new URL('./api/', document.baseURI);
+
 async function api(url, options = {}) {
-  const response = await fetch(url, {
+  const endpoint = String(url).replace(/^\/api\/?/, '');
+  const requestUrl = new URL(endpoint, API_BASE);
+  const response = await fetch(requestUrl, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options
   });
