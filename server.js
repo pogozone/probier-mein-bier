@@ -98,7 +98,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
 
-    if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
+    if (req.method === 'GET' && url.pathname === './api/bootstrap') {
       const data = await snapshot();
       return send(res, 200, {
         currentUserId: CURRENT_USER_ID,
@@ -109,7 +109,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/beers') {
+    if (req.method === 'POST' && url.pathname === './api/beers') {
       const body = await parseBody(req);
       const required = ['ownerId', 'name', 'style', 'postalCode', 'city'];
       if (required.some(key => !String(body[key] || '').trim())) {
@@ -191,7 +191,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, beerView(data, beer));
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/requests') {
+    if (req.method === 'POST' && url.pathname === './api/requests') {
       const body = await parseBody(req);
       const beer = await collection('beers').findOne({ id: body.beerId }, { projection: { _id: 0 } });
       if (!beer) return send(res, 404, { error: 'Bier nicht gefunden.' });
@@ -239,7 +239,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, request);
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/reviews') {
+    if (req.method === 'POST' && url.pathname === './api/reviews') {
       const body = await parseBody(req);
       const request = await collection('requests').findOne({ id: body.requestId }, { projection: { _id: 0 } });
       if (!request || request.status !== 'accepted') {
@@ -285,7 +285,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 201, reviewView(data, review));
     }
 
-    if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Nicht gefunden.' });
+    if (url.pathname.startsWith('./api/')) return send(res, 404, { error: 'Nicht gefunden.' });
     if (req.method === 'GET' && serveStatic(req, res)) return;
     return send(res, 404, 'Nicht gefunden', 'text/plain; charset=utf-8');
   } catch (error) {
