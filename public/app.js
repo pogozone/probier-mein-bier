@@ -1,15 +1,28 @@
-const state = { data: null, view: 'market', currentUserId: 'u1' };
+const state = { data: null, view: 'market', currentUserId: '' };
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 
-const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;'
-}[char]));
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>'"]/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        "'": '&#039;',
+        '"': '&quot;',
+      })[char],
+  );
 
-const money = value => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(Number(value || 0));
-const user = id => state.data.users.find(item => item.id === id);
-const beer = id => state.data.beers.find(item => item.id === id);
-const reviewForRequest = id => state.data.reviews.find(review => review.requestId === id);
+const money = (value) =>
+  new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
+    Number(value || 0),
+  );
+const user = (id) => state.data.users.find((item) => item.id === id);
+const beer = (id) => state.data.beers.find((item) => item.id === id);
+const reviewForRequest = (id) =>
+  state.data.reviews.find((review) => review.requestId === id);
 
 const API_BASE = new URL('./api/', document.baseURI);
 
@@ -17,34 +30,47 @@ async function api(url, options = {}) {
   const endpoint = String(url).replace(/^\/api\/?/, '');
   const requestUrl = new URL(endpoint, API_BASE);
   const response = await fetch(requestUrl, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options
+    headers: {
+      'X-PMB': '1',
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
   });
-  const body = await response.json().catch(() => {throw Error('Keine JSON-Antwort vom Server (HTTP '+response.status+').')});
+  const body = await response.json().catch(() => {
+    throw Error(
+      'Keine JSON-Antwort vom Server (HTTP ' + response.status + ').',
+    );
+  });
   if (!response.ok) throw new Error(body.error || 'Fehler');
   return body;
 }
 
-async function load(page=state.data?.page||1) {
-  state.data = await api('/api/bootstrap?page='+page);
+async function load(page = state.data?.page || 1) {
+  state.data = await api('/api/bootstrap?page=' + page);
   state.currentUserId = state.data.currentUserId;
+  accountBar();
+  if (!state.currentUserId && state.view !== 'market') state.view = 'market';
   render();
 }
 
-function onSubmit(form,handler){
-  form.addEventListener('submit',async event=>{
+function onSubmit(form, handler) {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if(form.dataset.busy)return;
-    form.dataset.busy='1';
+    if (form.dataset.busy) return;
+    form.dataset.busy = '1';
     form.querySelector('[role=alert]')?.remove();
-    try{await handler(event)}
-    catch(error){
-      const alert=document.createElement('div');
-      alert.setAttribute('role','alert');
-      alert.textContent=error.message;
+    try {
+      await handler(event);
+    } catch (error) {
+      const alert = document.createElement('div');
+      alert.setAttribute('role', 'alert');
+      alert.textContent = error.message;
       form.append(alert);
-      alert.scrollIntoView({block:'nearest'});
-    }finally{delete form.dataset.busy}
+      alert.scrollIntoView({ block: 'nearest' });
+    } finally {
+      delete form.dataset.busy;
+    }
   });
 }
 
@@ -53,16 +79,21 @@ function flash(message) {
   box.textContent = message;
   box.hidden = false;
   clearTimeout(flash.timer);
-  flash.timer = setTimeout(() => { box.hidden = true; }, 2800);
+  flash.timer = setTimeout(() => {
+    box.hidden = true;
+  }, 2800);
 }
 
 function setView(view) {
   state.view = view;
-  document.querySelectorAll('.nav-link').forEach(button => {
+  document.querySelectorAll('.nav-link').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === view);
   });
   render();
-  window.scrollTo({ top: document.querySelector('.hero').offsetHeight, behavior: 'smooth' });
+  window.scrollTo({
+    top: document.querySelector('.hero').offsetHeight,
+    behavior: 'smooth',
+  });
 }
 
 function exchangeLabel(type) {
@@ -96,6 +127,12 @@ function offerFacts(item) {
 
 function beerCard(item) {
   const own = item.ownerId === state.currentUserId;
+  const order = state.data.requests.find(
+    (q) =>
+      q.beerId === item.id &&
+      q.requesterId === state.currentUserId &&
+      q.status !== 'declined',
+  );
   return `<article class="card ${item.available ? '' : 'unavailable'}">
     ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}</small></div>` : ''}
     <div class="kicker">${esc(item.owner?.name || '')} · ${item.available ? 'verfügbar' : 'nicht verfügbar'}</div>
@@ -105,24 +142,24 @@ function beerCard(item) {
     ${offerFacts(item)}
     <div class="actions">
       <button class="btn secondary" data-detail="${item.id}">Ansehen</button>
-      ${!own && item.available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
-      ${own ? `<button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Vom Markt nehmen' : 'Verfügbar machen'}</button>` : ''}
+      ${order ? `<span class="status">${order.status === 'pending' ? 'Angefragt' : reviewForRequest(order.id) ? 'Bewertet' : 'Angenommen'}</span>` : !own && item.available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
+      ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Vom Markt nehmen' : 'Verfügbar machen'}</button>` : ''}
     </div>
   </article>`;
 }
 
 function renderMarket() {
   const beers = state.data.marketIds.map(beer);
-  const availableCount = beers.filter(item => item.available).length;
+  const availableCount = beers.filter((item) => item.available).length;
   app.innerHTML = `<div class="view-head">
     <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
     <p>${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
   </div>
   <div class="grid">${beers.length ? beers.map(beerCard).join('') : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>
   <nav class="pager" aria-label="Bierregal">
-  ${state.data.page>1?'<button class="btn secondary" data-page="-1">Zurück</button>':''}
+  ${state.data.page > 1 ? '<button class="btn secondary" data-page="-1">Zurück</button>' : ''}
   Seite ${state.data.page}
-  ${state.data.hasNext?'<button class="btn" data-page="1">Weiter</button>':''}</nav>`;
+  ${state.data.hasNext ? '<button class="btn" data-page="1">Weiter</button>' : ''}</nav>`;
 }
 
 function requestDescription(request) {
@@ -131,10 +168,18 @@ function requestDescription(request) {
 }
 
 function renderMine() {
-  const mine = state.data.beers.filter(item => item.ownerId === state.currentUserId);
-  const incoming = state.data.requests.filter(request => mine.some(item => item.id === request.beerId));
-  const myAccepted = state.data.requests.filter(request =>
-    request.requesterId === state.currentUserId && request.status === 'accepted' && beer(request.beerId) && !reviewForRequest(request.id)
+  const mine = state.data.beers.filter(
+    (item) => item.ownerId === state.currentUserId,
+  );
+  const incoming = state.data.requests.filter((request) =>
+    mine.some((item) => item.id === request.beerId),
+  );
+  const myAccepted = state.data.requests.filter(
+    (request) =>
+      request.requesterId === state.currentUserId &&
+      request.status === 'accepted' &&
+      beer(request.beerId) &&
+      !reviewForRequest(request.id),
   );
 
   app.innerHTML = `<div class="view-head">
@@ -142,17 +187,39 @@ function renderMine() {
     <p>Hier landen Anfragen für deine Biere und angenommene Biere, die du noch bewerten sollst.</p>
   </div>
 
+  <div class="panel"><h3>Meine Bewertungen</h3>
+  ${
+    state.data.requests
+      .filter(
+        (q) => q.requesterId === state.currentUserId && reviewForRequest(q.id),
+      )
+      .map(
+        (q) =>
+          `<button class="btn secondary" data-detail="${q.beerId}">${esc(beer(q.beerId)?.name)}</button>`,
+      )
+      .join(' ') || 'Noch keine Bewertungen.'
+  }</div>
   <div class="panel">
     <h3>Zu bewerten</h3>
-    ${myAccepted.length ? myAccepted.map(request => {
-      const item = beer(request.beerId);
-      return `<div class="request"><div><b>${esc(item.name)}</b><div class="small">von ${esc(user(item.ownerId)?.name)} · Anfrage angenommen</div>${requestDescription(request)}</div><button class="btn acid" data-review="${request.id}">Review schreiben</button></div>`;
-    }).join('') : '<div class="small">Nichts offen. Hervorragend.</div>'}
+    ${
+      myAccepted.length
+        ? myAccepted
+            .map((request) => {
+              const item = beer(request.beerId);
+              return `<div class="request"><div><b>${esc(item.name)}</b><div class="small">von ${esc(user(item.ownerId)?.name)} · Anfrage angenommen</div>${requestDescription(request)}</div><button class="btn acid" data-review="${request.id}">Review schreiben</button></div>`;
+            })
+            .join('')
+        : '<div class="small">Nichts offen. Hervorragend.</div>'
+    }
   </div>
 
   <div class="panel">
     <h3>Anfragen an meine Biere</h3>
-    ${incoming.length ? incoming.map(request => `<div class="request">
+    ${
+      incoming.length
+        ? incoming
+            .map(
+              (request) => `<div class="request">
       <div>
         <b>${esc(user(request.requesterId)?.name)}</b> möchte <b>${esc(beer(request.beerId)?.name)}</b> probieren.
         ${requestDescription(request)}
@@ -162,13 +229,17 @@ function renderMine() {
         <span class="status ${request.status}">${request.status}</span>
         ${request.status === 'pending' ? `<button class="btn acid" data-status="${request.id}" data-value="accepted">Annehmen</button><button class="btn secondary" data-status="${request.id}" data-value="declined">Ablehnen</button>` : ''}
       </div>
-    </div>`).join('') : '<div class="small">Noch keine Anfragen.</div>'}
+    </div>`,
+            )
+            .join('')
+        : '<div class="small">Noch keine Anfragen.</div>'
+    }
   </div>
 
   <div class="grid">${mine.length ? mine.map(beerCard).join('') : '<div class="empty">Du hast noch kein Bier eingestellt.</div>'}</div>`;
 }
 
-function renderNew() {
+function renderNew(edit) {
   const currentUser = user(state.currentUserId) || {};
   app.innerHTML = `<div class="view-head">
     <div><div class="kicker">Neuer Sud</div><h2>Bier einstellen</h2></div>
@@ -184,7 +255,7 @@ function renderNew() {
       <label>Rezeptreihe<input name="recipeKey" placeholder="z. B. Melonaut"></label>
       <label>Stilziel · gewünschte Aromen<input name="styleTarget" placeholder="z. B. Melone, Zitrus"></label>
     </div>
-    <p class="small">Optional. Gleiche Rezeptreihe verbindet deine Sude. Das Stilziel wird Verkostern erst nach dem Bewerten angezeigt.</p>
+    <p class="small">Optional. Gleiche Rezeptreihe verbindet deine Sude. Das Stilziel ist für dich und berechtigte SeaSpider-Nutzer sichtbar.</p>
     <div class="three-col">
       <label>Braudatum<input type="date" name="brewDate"></label>
       <label>PLZ<input name="postalCode" required inputmode="numeric" value="${esc(currentUser.postalCode || '')}" placeholder="80803"></label>
@@ -231,6 +302,18 @@ function renderNew() {
     shippingCostLabel.classList.toggle('muted-field', !shippingToggle.checked);
   };
   shippingToggle.addEventListener('change', syncShipping);
+  if (edit) {
+    const form = document.querySelector('#beerForm');
+    for (const [key, value] of Object.entries({ ...edit, ...edit.location })) {
+      const input = form.elements.namedItem(key);
+      if (!input) continue;
+      if (input.type === 'checkbox') input.checked = !!value;
+      else input.value = value ?? '';
+    }
+    form.dataset.id = edit.id;
+    form.querySelector('button').textContent = 'Änderungen speichern';
+    app.querySelector('h2').textContent = 'Bier bearbeiten';
+  }
   syncShipping();
 
   onSubmit(document.querySelector('#beerForm'), submitBeer);
@@ -239,12 +322,14 @@ function renderNew() {
 async function submitBeer(event) {
   event.preventDefault();
   const fd = new FormData(event.currentTarget);
-  await api('/api/beers', {
-    method: 'POST',
+  const id = event.currentTarget.dataset.id;
+  await api(id ? 'beers/' + id : 'beers', {
+    method: id ? 'PATCH' : 'POST',
     body: JSON.stringify({
-      ownerId: state.currentUserId,
       name: fd.get('name'),
-      style: fd.get('style'),recipeKey:fd.get('recipeKey'),styleTarget:fd.get('styleTarget'),
+      style: fd.get('style'),
+      recipeKey: fd.get('recipeKey'),
+      styleTarget: fd.get('styleTarget'),
       brewDate: fd.get('brewDate'),
       postalCode: fd.get('postalCode'),
       city: fd.get('city'),
@@ -257,8 +342,8 @@ async function submitBeer(event) {
       shippingCost: fd.get('shippingCost'),
       exchangeType: fd.get('exchangeType'),
       exchangeWanted: fd.get('exchangeWanted'),
-      available: fd.has('available')
-    })
+      available: fd.has('available'),
+    }),
   });
 
   flash('Bier steht im Regal.');
@@ -269,8 +354,12 @@ async function submitBeer(event) {
 function openRequest(beerId) {
   const item = beer(beerId);
   const handoverOptions = [
-    item.pickupAvailable ? `<option value="pickup">Abholung in ${esc(locationLabel(item))}</option>` : '',
-    item.shippingAvailable ? `<option value="shipping">Versand · ${money(item.shippingCost)}</option>` : ''
+    item.pickupAvailable
+      ? `<option value="pickup">Abholung in ${esc(locationLabel(item))}</option>`
+      : '',
+    item.shippingAvailable
+      ? `<option value="shipping">Versand · ${money(item.shippingCost)}</option>`
+      : '',
   ].join('');
 
   dialog.innerHTML = `<div class="dialog-inner">
@@ -286,18 +375,18 @@ function openRequest(beerId) {
   </div>`;
   dialog.showModal();
 
-  onSubmit(document.querySelector('#requestForm'), async event => {
+  onSubmit(document.querySelector('#requestForm'), async (event) => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
     await api('/api/requests', {
       method: 'POST',
       body: JSON.stringify({
         beerId,
-        requesterId: state.currentUserId,
+
         handover: fd.get('handover'),
         offer: fd.get('offer'),
-        message: fd.get('message')
-      })
+        message: fd.get('message'),
+      }),
     });
     dialog.close();
     flash('Anfrage gesendet.');
@@ -308,6 +397,7 @@ function openRequest(beerId) {
 async function openDetail(beerId) {
   const detail = await api(`/api/beers/${beerId}`);
   const item = detail.beer;
+  state.detail = detail;
 
   dialog.innerHTML = `<div class="dialog-inner">
     <div class="kicker">${esc(item.owner?.name)} · ${esc(item.style)}</div>
@@ -315,11 +405,11 @@ async function openDetail(beerId) {
     ${tags(item)}
     <p>${esc(item.description || 'Noch keine Beschreibung.')}</p>
     ${offerFacts(item)}
-    <h3>${item.ratingsHidden ? 'Bewertungen noch blind' : (item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}` : 'Noch keine Reviews')}</h3>
-    ${sensoryHtml(detail.sensory,detail.reviews,item.styleTarget)}
+    <h3>${item.ratingsHidden ? (detail.reviews.length ? 'Deine Bewertung' : 'Bewertungen ausgeblendet') : item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}` : 'Noch keine Reviews'}</h3>
+    ${sensoryHtml(detail.sensory, detail.reviews, item.styleTarget)}
     ${historyHtml(detail.history)}
     ${detail.reviews.length ? detail.reviews.map(reviewHtml).join('') : ''}
-    ${detail.reviewsHidden ? '<div class="empty">Punktzahlen und Einzelbewertungen bleiben blind, bis du dieses Bier selbst bewertet hast.</div>' : ''}
+    ${detail.reviewsHidden && !detail.reviews.length ? '<div class="empty">Bei einer offenen Verkostung bleiben fremde Bewertungen verborgen. Mit E-Mail siehst du bei fremden Bieren nur deine eigene Bewertung.</div>' : ''}
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div>
   </div>`;
   dialog.showModal();
@@ -327,6 +417,7 @@ async function openDetail(beerId) {
 
 function reviewHtml(review) {
   return `<div class="review">
+    ${review.reviewerId === state.currentUserId ? `<div class="actions"><button class="btn secondary" data-revise="${review.id}">Bearbeiten</button><button class="btn secondary" data-remove="${review.id}">Löschen</button></div>` : ''}
     <div class="review-score">${review.total}/50</div>
     <div class="small">${esc(review.reviewer?.name || 'Reviewer')}</div>
     <div class="breakdown">
@@ -336,21 +427,33 @@ function reviewHtml(review) {
       <div>Mundgefühl<b>${review.mouthfeel}/5</b></div>
       <div>Gesamt<b>${review.overall}/10</b></div>
     </div>
-    ${Object.entries({appearance:'Aussehen',aroma:'Aroma',flavor:'Geschmack',mouthfeel:'Mundgefühl'}).map(([key,title])=>review.notes?.[key]?`<p><b>${title}</b> ${esc(review.notes[key])}</p>`:'').join('')}
+    ${Object.entries({
+      appearance: 'Aussehen',
+      aroma: 'Aroma',
+      flavor: 'Geschmack',
+      mouthfeel: 'Mundgefühl',
+    })
+      .map(([key, title]) =>
+        review.notes?.[key]
+          ? `<p><b>${title}</b> ${esc(review.notes[key])}</p>`
+          : '',
+      )
+      .join('')}
     ${review.notes?.overall ? `<p>${esc(review.notes.overall)}</p>` : ''}
     ${review.notes?.nextBatch ? `<div class="next-batch"><b>Beim nächsten Sud:</b><br>${esc(review.notes.nextBatch)}</div>` : ''}
   </div>`;
 }
 
-function openReview(requestId) {
-  const request = state.data.requests.find(item => item.id === requestId);
+function openReview(requestId, edit) {
+  const request = state.data.requests.find((item) => item.id === requestId);
   const item = beer(request.beerId);
-  const field = (key, label, max) => `<div class="score-input"><label>${label}<textarea name="note_${key}" placeholder="Kurze Notiz"></textarea></label><label>Punkte / ${max}<input name="${key}" type="number" min="0" max="${max}" required></label></div>`;
+  const field = (key, label, max) =>
+    `<div class="score-input"><label>${label}<textarea name="note_${key}" placeholder="Kurze Notiz"></textarea></label><label>Punkte / ${max}<input name="${key}" type="number" min="0" max="${max}" required></label></div>`;
 
   dialog.innerHTML = `<div class="dialog-inner">
     <div class="kicker">Blind Review</div>
     <h2>${esc(item.name)}</h2>
-    <p>Du siehst andere Bewertungen erst nach dem Absenden.</p>
+    <p>Bewerte das Bier nach deinem eigenen Eindruck.</p>
     <form id="reviewForm">
       ${field('appearance', 'Aussehen', 5)}
       ${field('aroma', 'Aroma', 10)}
@@ -365,12 +468,21 @@ function openReview(requestId) {
   </div>`;
   dialog.showModal();
 
-  onSubmit(document.querySelector('#reviewForm'), async event => {
+  if (edit) {
+    const form = document.querySelector('#reviewForm');
+    for (const input of form.elements)
+      if (input.name)
+        input.value = input.name.startsWith('note_')
+          ? edit.notes?.[input.name.slice(5)] || ''
+          : (edit[input.name] ?? edit.notes?.[input.name] ?? '');
+    form.querySelector('.acid').textContent = 'Änderungen speichern';
+  }
+  onSubmit(document.querySelector('#reviewForm'), async (event) => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
     const payload = {
       requestId,
-      reviewerId: state.currentUserId,
+
       appearance: fd.get('appearance'),
       aroma: fd.get('aroma'),
       flavor: fd.get('flavor'),
@@ -382,13 +494,17 @@ function openReview(requestId) {
         flavor: fd.get('note_flavor'),
         mouthfeel: fd.get('note_mouthfeel'),
         overall: fd.get('note_overall'),
-        descriptors:fd.get('descriptors'),faults:fd.get('faults'),
-        nextBatch: fd.get('nextBatch')
-      }
+        descriptors: fd.get('descriptors'),
+        faults: fd.get('faults'),
+        nextBatch: fd.get('nextBatch'),
+      },
     };
-    await api('/api/reviews', { method: 'POST', body: JSON.stringify(payload) });
+    await api(edit ? 'reviews/' + edit.id : 'reviews', {
+      method: edit ? 'PATCH' : 'POST',
+      body: JSON.stringify(payload),
+    });
     dialog.close();
-    flash('Review gespeichert. Jetzt sind die anderen sichtbar.');
+    flash('Bewertung gespeichert.');
     await load();
     await openDetail(request.beerId);
   });
@@ -401,12 +517,55 @@ function render() {
   if (state.view === 'new') renderNew();
 }
 
-document.addEventListener('click', async event => {
+document.addEventListener('click', async (event) => {
   const target = event.target.closest('button');
   if (!target) return;
 
   try {
-    if(target.dataset.page){await load(state.data.page+Number(target.dataset.page));return setView('market')}
+    const d = target.dataset;
+    if ('login' in d) {
+      state.next = null;
+      return loginBox();
+    }
+    if ('sea' in d)
+      return await seaLogin(state.currentUserId ? null : state.next);
+    if ('logout' in d) {
+      await api('auth/logout', { method: 'POST' });
+      location.reload();
+      return;
+    }
+    if ('dashboard' in d) return await showDashboard();
+    if (
+      !state.currentUserId &&
+      (d.request || d.view === 'new' || d.view === 'mine')
+    ) {
+      state.next = { request: d.request, view: d.view };
+      return loginBox(() =>
+        d.request ? openRequest(d.request) : setView(d.view),
+      );
+    }
+    if (d.edit) {
+      state.view = 'new';
+      renderNew(beer(d.edit));
+      app.scrollIntoView();
+      return;
+    }
+    if (d.revise) {
+      const r = state.detail.reviews.find((r) => r.id === d.revise);
+      return openReview(r.requestId, r);
+    }
+    if (d.remove) {
+      if (!confirm('Deine Bewertung endgültig löschen?')) return;
+      await api('reviews/' + d.remove, { method: 'DELETE' });
+      dialog.close();
+      await load();
+      setView('mine');
+      return;
+    }
+    if (target.dataset.page) {
+      await load(state.data.page + Number(target.dataset.page));
+      return setView('market');
+    }
     if (target.dataset.view) return setView(target.dataset.view);
     if (target.dataset.close !== undefined) return dialog.close();
     if (target.dataset.request) return openRequest(target.dataset.request);
@@ -416,29 +575,40 @@ document.addEventListener('click', async event => {
     if (target.dataset.status) {
       await api(`/api/requests/${target.dataset.status}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: target.dataset.value })
+        body: JSON.stringify({ status: target.dataset.value }),
       });
-      flash(target.dataset.value === 'accepted' ? 'Anfrage angenommen.' : 'Anfrage abgelehnt.');
+      flash(
+        target.dataset.value === 'accepted'
+          ? 'Anfrage angenommen.'
+          : 'Anfrage abgelehnt.',
+      );
       return await load();
     }
 
     if (target.dataset.toggle) {
       await api(`/api/beers/${target.dataset.toggle}/availability`, {
         method: 'PATCH',
-        body: JSON.stringify({ available: target.dataset.next === 'true' })
+        body: JSON.stringify({ available: target.dataset.next === 'true' }),
       });
       flash('Verfügbarkeit geändert.');
       return await load();
     }
   } catch (error) {
-    flash(error.message);
+    if (dialog.open) {
+      const p = document.createElement('p');
+      p.role = 'alert';
+      p.textContent = error.message;
+      dialog.querySelector('.dialog-inner').prepend(p);
+    } else flash(error.message);
   }
 });
 
-dialog.addEventListener('click', event => {
+dialog.addEventListener('click', (event) => {
   if (event.target === dialog) dialog.close();
 });
 
-load().catch(error => {
-  app.innerHTML = `<div class="empty"><b>App konnte nicht geladen werden.</b><br>${esc(error.message)}</div>`;
-});
+load()
+  .then(resumeLogin)
+  .catch((error) => {
+    app.innerHTML = `<div class="empty"><b>App konnte nicht geladen werden.</b><br>${esc(error.message)}</div>`;
+  });

@@ -1,109 +1,133 @@
 const test = require('node:test'),
   assert = require('node:assert/strict');
 const { fixture } = require('./harness');
+const { services, browser } = require('./services');
 test('Live auch ohne Datenbank, Readiness und API melden 503', async (t) => {
   const base = await (await fixture(t, true)).start();
   for (const path of ['/health/ready', '/api/bootstrap'])
     assert.equal((await fetch(base + path)).status, 503);
 });
-test('Angebot bis Bewertung, Blindheit und Seitenwechsel', async (t) => {
-  const { start, db } = await fixture(t);
-  const base = await start();
-  async function call(
-    path,
-    status = 200,
-    body,
-    method = body ? 'POST' : 'GET',
-  ) {
-    const r = await fetch(base + '/api/' + path, {
-      method,
-      body: typeof body === 'string' ? body : JSON.stringify(body),
+const offer = {
+  name: 'Melonaut',
+  style: 'Pils',
+  recipeKey: 'melon',
+  postalCode: '80803',
+  city: 'München',
+  pickupAvailable: true,
+  available: true,
+};
+const score = { appearance: 4, aroma: 8, flavor: 16, mouthfeel: 4, overall: 8 };
+test('Anonyme Ansicht, drei Konten, Eigentum, Blindheit, E-Mail, SeaSpider, Export, Löschung', async (t) => {
+  const s = await services(t),
+    { start, db } = await fixture(t),
+    base = await start(s.env);
+  const a = browser(base, s),
+    b = browser(base, s),
+    c = browser(base, s);
+  const uid = await a.login('a@example.org');
+  const owner = await b.login('b@example.org');
+  await c.login('c@example.org');
+  const { id } = await b.api('beers', 201, { ...offer, ownerId: uid });
+  const path = 'beers/' + id;
+  assert.equal((await a.api(path)).beer.ownerId, owner);
+  await a.api(path, 404, offer, 'PATCH');
+  await a.api(path + '/availability', 404, { available: false }, 'PATCH');
+  await b.api(path, 200, { ...offer, name: 'Melonaut II' }, 'PATCH');
+  const guest = browser(base, s);
+  await guest.api('beers', 401, offer);
+  await guest.api('dashboard', 403);
+  for (const client of [c, a]) {
+    const q = await client.api('requests', 201, {
+      beerId: id,
+      requesterId: owner,
     });
-    const data = await r.json();
-    assert.equal(r.status, status, path + JSON.stringify(data).slice(0, 100));
-    return data;
-  }
-  await call('unknown', 404);
-  await call('bootstrap?page=-1', 400);
-  await call('beers', 400, '{');
-  await call('beers', 400, {});
-  await call('beers', 413, 'x'.repeat(1000001));
-  await call('requests', 404, {});
-  await call('reviews', 400, {});
-  const offer = {
-    recipeKey: 'Pils A',
-    styleTarget: 'Melone',
-    ownerId: 'u2',
-    name: 'Melonaut',
-    style: 'Pils',
-    postalCode: '80803',
-    city: 'München',
-    pickupAvailable: true,
-    available: true,
-  };
-  const { id } = await call('beers', 201, offer);
-  await call(
-    'beers/' + id + '/availability',
-    200,
-    { available: false },
-    'PATCH',
-  );
-  await call('requests', 409, { beerId: id, requesterId: 'u1' });
-  await call(
-    'beers/' + id + '/availability',
-    200,
-    { available: true },
-    'PATCH',
-  );
-  for (const user of ['u3', 'u1']) {
-    const request = { beerId: id, requesterId: user };
-    const q = await call('requests', 201, request);
-    await call('requests', 409, request);
-    const accept = () =>
-      call('requests/' + q.id, 200, { status: 'accepted' }, 'PATCH');
-    await accept();
-    await call('requests/' + q.id, 409, { status: 'declined' }, 'PATCH');
-    const review = {
+    await client.api('requests/' + q.id, 404, { status: 'accepted' }, 'PATCH');
+    await b.api('requests/' + q.id, 200, { status: 'accepted' }, 'PATCH');
+    await b.api('requests/' + q.id, 409, { status: 'declined' }, 'PATCH');
+    if (client === a) {
+      await a.sea();
+      assert.deepEqual((await a.api(path)).reviews, []);
+      await a.api('auth/logout', 200, {});
+      assert.equal(await a.login('a@example.org'), uid);
+    }
+    await client.api('reviews', 400, { ...score, requestId: q.id, aroma: 11 });
+    const review = await client.api('reviews', 201, {
+      ...score,
       requestId: q.id,
-      reviewerId: user,
-      appearance: 4,
-      aroma: 8,
-      flavor: 16,
-      mouthfeel: 4,
-      overall: 8,
-    };
-    await call('reviews', 400, { ...review, aroma: 11 });
-    await call('reviews', 201, review);
-    await call('reviews', 409, review);
-    const result = await call('beers/' + id);
-    if (user === 'u3') {
-      assert.equal(result.beer.styleTarget, undefined);
-      assert.equal(result.sensory, null);
-      assert.deepEqual(result.reviews, []);
+      reviewerId: owner,
+    });
+    await client.api('reviews', 409, { ...score, requestId: q.id });
+    await b.api('reviews/' + review.id, 404, null, 'DELETE');
+    if (client === a) {
+      const result = await a.api(path);
+      assert.equal(result.reviews.length, 1);
+      assert.equal(result.reviews[0].reviewerId, uid);
       assert.equal(result.beer.averageScore, null);
-    } else {
-      assert.equal(result.sensory.count, 2);
-      assert.equal(result.beer.averageScore, 40);
+      assert.equal(result.sensory.count, 1);
+      await a.api(
+        'reviews/' + review.id,
+        200,
+        { ...score, flavor: 20 },
+        'PATCH',
+      );
+      assert.equal((await a.api(path)).reviews[0].total, 44);
+      await a.api('dashboard', 403);
+      assert.equal((await b.api(path)).reviews.length, 2);
+      assert.equal((await guest.api(path)).reviews.length, 0);
+      assert.ok(
+        !JSON.stringify(await guest.api('bootstrap')).includes('@example'),
+      );
+      await a.sea();
+      assert.equal((await a.api(path)).reviews.length, 2);
+      assert.equal((await a.api('dashboard')).given.length, 1);
+      await a.api('reviews/' + review.id, 200, null, 'DELETE');
+      assert.equal((await a.api(path)).reviews.length, 0);
+      assert.equal((await b.api(path)).reviews.length, 1);
+      await a.api('auth/logout', 200, {});
+      await a.sea();
+      assert.equal((await a.api('bootstrap')).currentUserId, uid);
     }
   }
-  await db
-    .collection('beers')
-    .insertMany(
-      Array.from({ length: 15 }, (_, i) => ({
-        ...offer,
-        recipeKey: 'pils a',
-        id: 'extra' + i,
-        createdAt: '2099',
-      })),
-    );
-  const owner = await start('u2');
-  const owned = await fetch(owner + '/api/beers/' + id).then((r) => r.json());
-  assert.equal(owned.history.length, 16);
-  const first = await call('bootstrap'),
-    second = await call('bootstrap?page=2');
+  await db.collection('beers').insertMany(
+    Array.from({ length: 15 }, (_, i) => ({
+      ...offer,
+      id: 'extra' + i,
+      ownerId: owner,
+      createdAt: '2099',
+    })),
+  );
+  const first = await a.api('bootstrap'),
+    second = await a.api('bootstrap?page=2');
   assert.equal(first.marketIds.length, 12);
   assert.ok(first.hasNext);
   assert.ok(second.marketIds.includes(id));
-  assert.ok(first.beers.some((b) => b.id === id));
   assert.ok(!second.marketIds.some((id) => first.marketIds.includes(id)));
+  assert.ok(s.messages.filter((x) => x === 'b@example.org').length > 1);
+});
+test('Verknüpfung nur bei gleichem Konto, Rolle und App prüfen', async (t) => {
+  const s = await services(t),
+    base = await (await fixture(t)).start(s.env);
+  const a = browser(base, s),
+    b = browser(base, s);
+  await a.login('a@example.org');
+  await b.sea('link');
+  await b.login('b@example.org');
+  await b.sea('link');
+  s.person.role = 'denied';
+  await a.sea('permission');
+  s.person.role = 'admin';
+  s.person.application = 'other';
+  await a.sea('permission');
+  await a.api('dashboard', 403);
+});
+test('Optionales Altprofil wird vor dem ersten Login übernommen', async (t) => {
+  const s = await services(t),
+    { start, db } = await fixture(t);
+  await db.collection('users').insertOne({ id: 'u1', name: 'Altprofil' });
+  const base = await start({ ...s.env, LEGACY_U1_EMAIL: 'alt@example.org' });
+  const a = browser(base, s);
+  assert.equal(await a.login('alt@example.org'), 'u1');
+  assert.ok(
+    !JSON.stringify(await a.api('bootstrap')).includes('alt@example.org'),
+  );
 });

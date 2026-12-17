@@ -16,6 +16,8 @@ export interface Beer {
   createdAt: string;
 }
 interface User {
+  email?: string;
+  identity?: string;
   id: string;
   name: string;
 }
@@ -31,7 +33,7 @@ export const client = new MongoClient(config.uri, {
   connectTimeoutMS: 2200,
   timeoutMS: 4000,
 });
-const db = client.db(config.db);
+export const db = client.db(config.db);
 export const users = db.collection<User>('users'),
   beers = db.collection<Beer>('beers'),
   requests = db.collection<Inquiry>('requests'),
@@ -39,6 +41,21 @@ export const users = db.collection<User>('users'),
 export const ping = () => db.command({ ping: 1 }, { timeoutMS: 1800 });
 export async function initialize() {
   await client.connect();
+  await users.createIndex(
+    { email: 1 },
+    { unique: true, partialFilterExpression: { email: { $type: 'string' } } },
+  );
+  await users.createIndex(
+    { identity: 1 },
+    {
+      unique: true,
+      partialFilterExpression: { identity: { $type: 'string' } },
+    },
+  );
+  for (const name of ['sessions', 'otp', 'limits', 'flows'])
+    await db
+      .collection(name)
+      .createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
   for (const name of ['users', 'beers', 'requests', 'reviews'])
     await db.collection(name).createIndex({ id: 1 }, { unique: true });
   await Promise.all([
@@ -55,6 +72,30 @@ export async function initialize() {
     reviews.createIndex({ beerId: 1, createdAt: -1 }),
     reviews.createIndex({ reviewerId: 1, requestId: 1 }),
   ]);
+  const legacy = process.env.LEGACY_U1_EMAIL?.trim().toLowerCase();
+  if (legacy) {
+    const old = await users.findOne({
+      id: 'u1',
+      email: { $exists: false },
+      identity: { $exists: false },
+    });
+    if (old) {
+      if (
+        !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(legacy) ||
+        (await users.findOne({ email: legacy }))
+      ) {
+        console.error('legacy_u1_email_invalid_or_in_use');
+      } else
+        await users.updateOne(
+          {
+            _id: old._id,
+            email: { $exists: false },
+            identity: { $exists: false },
+          },
+          { $set: { email: legacy } },
+        );
+    }
+  }
   if (config.seed) {
     const seed: Record<string, { id: string }[]> = JSON.parse(
       readFileSync(join(root, 'data/seed.json'), 'utf8'),

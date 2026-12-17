@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { MongoError, MongoServerError } from 'mongodb';
 import { client, initialize, ping } from './database';
-import { config } from './config';
+import { base, config } from './config';
 import { HttpError, send, serve } from './http';
 import { route } from './routes';
 let ready = false,
@@ -32,6 +32,21 @@ async function connect() {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost');
+    if (base.pathname !== '/') {
+      if (url.pathname === base.pathname.slice(0, -1)) {
+        res.writeHead(308, { Location: base.href + url.search });
+        res.end();
+        return;
+      }
+      if (url.pathname.startsWith(base.pathname))
+        url.pathname = url.pathname.slice(base.pathname.length - 1);
+    }
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+    );
     if (req.method === 'GET' && url.pathname === '/health/live')
       return send(res, 200, { status: 'live' });
     if (req.method === 'GET' && url.pathname === '/health/ready') {

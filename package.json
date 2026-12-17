@@ -1,6 +1,6 @@
 {
   "name": "probier-mein-bier",
-  "version": "0.5.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Probier mein Bier – kleines MVP für Biertausch und strukturiertes Homebrew-Feedback",
   "scripts": {
@@ -16,12 +16,17 @@
     "node": ">=22"
   },
   "dependencies": {
-    "mongodb": "^6.21.0"
+    "mongodb": "^6.21.0",
+    "nodemailer": "^10.6.7",
+    "openid-client": "^6.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
+    "jose": "^6.3.1",
     "playwright": "^1.66.0",
     "prettier": "^3.10.3",
+    "smtp-server": "^3.22.0",
     "typescript": "^5.9.3"
   }
 }

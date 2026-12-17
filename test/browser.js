@@ -4,8 +4,9 @@ const { chromium } = require('playwright');
 const { fixture } = require('./harness');
 test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten', async (t) => {
   const { start, db } = await fixture(t);
-  const a = await start(),
-    b = await start('u2');
+  const s = await require('./services').services(t);
+  const a = await start(s.env),
+    b = await start(s.env, '/demo/biere/');
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
@@ -18,11 +19,22 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   page.on('pageerror', (e) => errors.push(e.message));
   const click = (s) => page.locator(s).first().click();
   const fill = (key, val) => page.fill('[name="' + key + '"]', val);
+  async function login(email) {
+    await fill('email', email);
+    await click('#login button');
+    await page.waitForSelector('[name=pin]');
+    await fill('pin', s.codes.get(email));
+    await click('#login button');
+    await page.waitForSelector('[data-logout]');
+  }
   await page.goto(a);
   await page.waitForSelector('.card');
   if (process.env.PORTFOLIO)
     await page.screenshot({ path: 'docs/bierregal.png' });
   await click('.nav-link[data-view=new]');
+  await login('owner@example.org');
+  await fill('postalCode', '80803');
+  await fill('city', 'München');
   await fill('name', 'Melonaut Test');
   await fill('style', 'Pils');
   await fill('styleTarget', 'Melone, Honig');
@@ -32,27 +44,26 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   const sample = await db
     .collection('beers')
     .findOne({ name: 'Melonaut Test' });
-  await db
-    .collection('reviews')
-    .insertOne({
-      beerId: sample.id,
-      id: 'sample',
-      requestId: 'sample',
-      reviewerId: 'u3',
-      appearance: 3,
-      aroma: 6,
-      flavor: 15,
-      mouthfeel: 4,
-      overall: 8,
-      total: 36,
-      notes: { descriptors: 'Melone, Birne' },
-      createdAt: new Date().toISOString(),
-    });
+  await db.collection('reviews').insertOne({
+    beerId: sample.id,
+    id: 'sample',
+    requestId: 'sample',
+    reviewerId: 'u3',
+    appearance: 3,
+    aroma: 6,
+    flavor: 15,
+    mouthfeel: 4,
+    overall: 8,
+    total: 36,
+    notes: { descriptors: 'Melone, Birne' },
+    createdAt: new Date().toISOString(),
+  });
   await click('article:has-text("Melonaut Test") [data-detail]');
   await page.waitForSelector('dialog .empty');
   assert.equal(await page.locator('.sensory').count(), 0);
   await click('[data-close]');
   await click('article:has-text("Melonaut Test") [data-request]');
+  await login('a@example.org');
   await click('#requestForm .acid');
   await page.waitForSelector('#requestForm', { state: 'hidden' });
   await page.goto(a);
@@ -76,6 +87,18 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await click('#reviewForm .acid');
   await page.waitForSelector('.sensory');
   assert.match(await page.innerText('.sensory'), /melone/);
+  assert.equal(await page.locator('.review').count(), 1);
+  await click('[data-revise]');
+  await fill('flavor', '18');
+  await click('#reviewForm .acid');
+  await page.waitForSelector('.review-score:has-text("44/50")');
+  await click('[data-close]');
+  await click('[data-sea]');
+  await page.waitForSelector('[data-dashboard]');
+  await click('[data-dashboard]');
+  await click('[data-detail]');
+  await page.waitForSelector('.sensory');
+  assert.equal(await page.locator('.review').count(), 2);
   assert.match(await page.innerText('.sensory'), /melone ✓ genannt/);
   if (process.env.PORTFOLIO) {
     await page.setViewportSize({ width: 1280, height: 1550 });
@@ -90,5 +113,16 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
       .locator('dialog')
       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   );
+  await click('[data-close]');
+  await click('[data-logout]');
+  await page.waitForSelector('[data-login]');
+  await click('[data-login]');
+  await login('a@example.org');
+  await click('[data-view=mine]');
+  await click('#app [data-detail]');
+  await page.waitForSelector('[data-remove]');
+  page.once('dialog', (d) => d.accept());
+  await click('[data-remove]');
+  await page.waitForSelector('[data-review]');
   assert.deepEqual(errors, []);
 });

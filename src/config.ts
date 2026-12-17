@@ -1,3 +1,4 @@
+import { mailSettings } from './mail';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 export const root = join(__dirname, '..');
@@ -14,7 +15,7 @@ export function settings(env: NodeJS.ProcessEnv) {
   const uri = env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017';
   if (!/^mongodb(\+srv)?:\/\/.+/.test(uri))
     throw Error('Ungültige MONGODB_URI');
-  const seed = env.SEED_DEMO ?? 'true';
+  const seed = env.SEED_DEMO ?? 'false';
   if (!['true', 'false'].includes(seed))
     throw Error('SEED_DEMO erwartet true oder false');
   return {
@@ -22,7 +23,26 @@ export function settings(env: NodeJS.ProcessEnv) {
     db,
     uri,
     seed: seed === 'true',
-    user: env.CURRENT_USER_ID || 'u1',
   };
 }
 export const config = settings(process.env);
+const env = process.env;
+export const base = new URL(
+  (env.PUBLIC_URL || 'http://127.0.0.1:' + config.port).replace(/\/+$/, '') +
+    '/',
+);
+export const issuer = env.SEASPIDER_ISSUER || '',
+  clientId = env.SEASPIDER_CLIENT_ID || '',
+  secret = env.SEASPIDER_CLIENT_SECRET || '';
+export const seaEnabled = !!(issuer && clientId && secret);
+export const callback = new URL('api/auth/callback', base).href;
+export const mail = mailSettings(env);
+export const mailEnabled = !!mail;
+if (
+  !['http:', 'https:'].includes(base.protocol) ||
+  base.search ||
+  base.hash ||
+  base.username ||
+  base.password
+)
+  throw Error('PUBLIC_URL prüfen');

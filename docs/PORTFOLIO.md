@@ -6,11 +6,11 @@
 
 ## Vom Angebot zur Verkostung
 
-Ein Brauer beschreibt sein Bier, legt die Übergabeart fest und kann einen Tausch vorschlagen. Nach Annahme der Anfrage erscheint das Bier auf der Werkbank des Verkosters. Dieser kennt das Bier und seinen Stil. Frühere Punktzahlen, Einzelurteile und das gewünschte Aromaprofil sieht er erst nach seiner eigenen Bewertung. Der Eigentümer kann das Feedback direkt einsehen.
+Ein Brauer beschreibt sein Bier, legt die Übergabeart fest und kann einen Tausch vorschlagen. Nach Annahme der Anfrage erscheint das Bier auf der Werkbank des Verkosters. Dieser kennt das Bier und seinen Stil. Mit E-Mail bleibt ausschließlich die eigene Bewertung sichtbar. Für SeaSpider-Nutzer werden fremde Urteile bei einer offenen Anfrage bis zur eigenen Abgabe ausgeblendet. Der Eigentümer kann das Feedback direkt einsehen.
 
-## Was verraten 39,5 von 50 Punkten?
+## Was verraten 40 von 50 Punkten?
 
-Im Beispiel vergeben zwei Verkoster 36 und 43 Punkte. Beim Mundgefühl sind sie sich einig. Beim Aussehen liegen ihre Urteile mit drei und fünf Punkten weiter auseinander. Die beiden nennen Melone, einer ergänzt Zitrus. Honig war als Ziel angegeben und wurde von keinem genannt. Eine sinnvolle Rückfrage für die nächste Verkostung wäre, ob die Verkoster den Honig wahrnehmen, wenn sie gezielt darauf achten.
+Im Beispiel vergeben zwei Verkoster 36 und 44 Punkte. Beim Mundgefühl sind sie sich einig. Beim Aussehen liegen ihre Urteile mit drei und fünf Punkten weiter auseinander. Die beiden nennen Melone, einer ergänzt Zitrus. Honig war als Ziel angegeben und wurde von keinem genannt. Eine sinnvolle Rückfrage für die nächste Verkostung wäre, ob die Verkoster den Honig wahrnehmen, wenn sie gezielt darauf achten.
 
 ![Vergleich zweier Beispielbewertungen](sensorik.png)
 
@@ -29,4 +29,4 @@ Die Anwendung zählt Begriffe pro Bewertung einmal und ignoriert Großschreibung
 
 Ich habe meine Erfahrung als Hobbybrauer und Biersommelier in eine Webanwendung für Biertausch und sensorisches Feedback übersetzt. Das TypeScript-Backend verarbeitet Anfragen und Bewertungen mit MongoDB. Eine SVG-Auswertung zeigt, wo sich Verkoster einig sind und welche Eindrücke voneinander abweichen. Mit Playwright prüfe ich den Ablauf aus Sicht zweier Brauer.
 
-**Projektstand** · Funktionsfähiger Prototyp mit Demo-Profilen. Die öffentliche Mehrbenutzernutzung ist noch offen.
+**Projektstand** · Mehrbenutzerbetrieb mit passwortlosem E-Mail-Zugang und optionalem SeaSpider-Login über OpenID Connect. Die Testumgebung simuliert den OIDC-Anbieter und den Mailversand.
