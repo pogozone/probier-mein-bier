@@ -1,0 +1,94 @@
+const test = require('node:test'),
+  assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { fixture } = require('./harness');
+test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten', async (t) => {
+  const { start, db } = await fixture(t);
+  const a = await start(),
+    b = await start('u2');
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 1160 },
+  });
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const click = (s) => page.locator(s).first().click();
+  const fill = (key, val) => page.fill('[name="' + key + '"]', val);
+  await page.goto(a);
+  await page.waitForSelector('.card');
+  if (process.env.PORTFOLIO)
+    await page.screenshot({ path: 'docs/bierregal.png' });
+  await click('.nav-link[data-view=new]');
+  await fill('name', 'Melonaut Test');
+  await fill('style', 'Pils');
+  await fill('styleTarget', 'Melone, Honig');
+  await page.locator('#beerForm').evaluate((f) => f.requestSubmit());
+  await page.waitForSelector('article:has-text("Melonaut Test")');
+  await page.goto(b);
+  const sample = await db
+    .collection('beers')
+    .findOne({ name: 'Melonaut Test' });
+  await db
+    .collection('reviews')
+    .insertOne({
+      beerId: sample.id,
+      id: 'sample',
+      requestId: 'sample',
+      reviewerId: 'u3',
+      appearance: 3,
+      aroma: 6,
+      flavor: 15,
+      mouthfeel: 4,
+      overall: 8,
+      total: 36,
+      notes: { descriptors: 'Melone, Birne' },
+      createdAt: new Date().toISOString(),
+    });
+  await click('article:has-text("Melonaut Test") [data-detail]');
+  await page.waitForSelector('dialog .empty');
+  assert.equal(await page.locator('.sensory').count(), 0);
+  await click('[data-close]');
+  await click('article:has-text("Melonaut Test") [data-request]');
+  await click('#requestForm .acid');
+  await page.waitForSelector('#requestForm', { state: 'hidden' });
+  await page.goto(a);
+  await page.waitForSelector('.card');
+  await click('[data-view=mine]');
+  await click('[data-value=accepted]');
+  await page.waitForSelector('.status.accepted');
+  await page.goto(b);
+  await page.waitForSelector('.card');
+  await click('[data-view=mine]');
+  await click('[data-review]');
+  for (const [k, n] of Object.entries({
+    appearance: 5,
+    aroma: 8,
+    flavor: 17,
+    mouthfeel: 4,
+    overall: 9,
+    descriptors: 'Melone, Zitrus',
+  }))
+    await fill(k, String(n));
+  await click('#reviewForm .acid');
+  await page.waitForSelector('.sensory');
+  assert.match(await page.innerText('.sensory'), /melone/);
+  assert.match(await page.innerText('.sensory'), /melone ✓ genannt/);
+  if (process.env.PORTFOLIO) {
+    await page.setViewportSize({ width: 1280, height: 1550 });
+    await page
+      .locator('.sensory')
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.locator('.sensory').screenshot({ path: 'docs/sensorik.png' });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page
+      .locator('dialog')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  assert.deepEqual(errors, []);
+});

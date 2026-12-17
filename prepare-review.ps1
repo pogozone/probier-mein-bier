@@ -1,5 +1,5 @@
 # Erstellt ein Review-ZIP des Verzeichnisses, in dem dieses Skript liegt.
-# Verwendung: .\prepare-review-platform.ps1 [ausgabedatei.zip]
+# Verwendung: .\prepare-review.ps1 [ausgabedatei.zip]
 
 param([string] $OutputFile)
 
@@ -17,11 +17,12 @@ if ([System.IO.File]::Exists($outputPath) -or [System.IO.Directory]::Exists($out
     throw "Ziel existiert bereits: $outputPath"
 }
 
-$excludedDirs = @('.git', 'node_modules', 'dist', 'build', 'coverage', '.cache', '.next', '.turbo', '.parcel-cache', 'tmp', 'backups')
+$excludedDirs = @('.git', '.idea', '.vscode', 'test-results', 'playwright-report', 'node_modules', 'dist', 'build', 'coverage', '.cache', '.next', '.turbo', '.parcel-cache', 'tmp', 'backups')
 $excludedNames = @('.env', '.eslintcache', '.DS_Store')
 $excludedSuffixes = @('.log', '.dump', '.dump.gz', '.archive', '.archive.gz', '.sql', '.sql.gz', '.zip', '.tsbuildinfo')
 
 function Skip-File([string] $name) {
+    if ($name -like '.env*' -and $name -ne '.env.example') { return $true }
     if ($excludedNames -contains $name) { return $true }
     foreach ($suffix in $excludedSuffixes) {
         if ($name.EndsWith($suffix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
@@ -68,4 +69,4 @@ try {
 }
 
 Write-Host "Review-Archiv erstellt: $outputPath"
-Write-Host 'Hinweis: .env wurde ausgeschlossen; .env.local und .env.prod bleiben wie im Original enthalten.'
+Write-Host 'Lokale Umgebungsdateien und IDE-Daten wurden ausgeschlossen.'
