@@ -1,13 +1,41 @@
 import { createBeer, createInquiry, createReview } from './submissions';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { send, parseBody, HttpError } from './http';
-import { beers, requests } from './database';
-import { bootstrap, card, detail, clean } from './catalog';
+import { actor, auth, notify } from './auth';
+import { base } from './config';
+import { beers, requests, reviews } from './database';
+import { catalog } from './catalog';
 export async function route(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
 ) {
+  if (
+    req.method !== 'GET' &&
+    (req.headers['x-pmb'] !== '1' ||
+      (req.headers.origin && req.headers.origin !== base.origin))
+  )
+    throw new HttpError(403, 'Anfrage abgelehnt. PUBLIC_URL prüfen.');
+  const who = await actor(req);
+  if (url.pathname.startsWith('/api/auth/')) return auth(req, res, url, who);
+  const { bootstrap, card, detail, dashboard } = catalog(who);
+  if (req.method !== 'GET' && !who.id)
+    throw new HttpError(401, 'Bitte anmelden.');
+  if (req.method === 'GET' && url.pathname === '/api/dashboard') {
+    if (!who.sea) throw new HttpError(403, 'SeaSpider-Anmeldung erforderlich.');
+    return send(res, 200, await dashboard());
+  }
+  const reviewMatch = url.pathname.match(/^\/api\/reviews\/([^/]+)$/);
+  if (reviewMatch && req.method === 'PATCH')
+    return createReview(req, res, who, reviewMatch[1]);
+  if (reviewMatch && req.method === 'DELETE') {
+    if (
+      !(await reviews.deleteOne({ id: reviewMatch[1], reviewerId: who.id }))
+        .deletedCount
+    )
+      throw new HttpError(404, 'Eigene Bewertung nicht gefunden.');
+    return send(res, 200, { ok: true });
+  }
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
     const page = Number(url.searchParams.get('page') ?? 1);
     if (!Number.isSafeInteger(page) || page < 1 || page > 1000000)
@@ -15,9 +43,11 @@ export async function route(
     return send(res, 200, await bootstrap(page));
   }
   if (req.method === 'POST' && url.pathname === '/api/beers') {
-    return createBeer(req, res);
+    return createBeer(req, res, who);
   }
   const beerMatch = url.pathname.match(/^\/api\/beers\/([^/]+)$/);
+  if (req.method === 'PATCH' && beerMatch)
+    return createBeer(req, res, who, beerMatch[1]);
   if (req.method === 'GET' && beerMatch) {
     const result = await detail(beerMatch[1]);
     if (!result) throw new HttpError(404, 'Bier nicht gefunden.');
@@ -31,7 +61,7 @@ export async function route(
     if (typeof body.available !== 'boolean')
       throw new HttpError(400, 'Verfügbarkeit muss true oder false sein.');
     const result = await beers.updateOne(
-      { id: availabilityMatch[1] },
+      { id: availabilityMatch[1], ownerId: who.id },
       { $set: { available: Boolean(body.available) } },
     );
     if (!result.matchedCount)
@@ -40,7 +70,7 @@ export async function route(
     return send(res, 200, await card(availabilityMatch[1]));
   }
   if (req.method === 'POST' && url.pathname === '/api/requests') {
-    return createInquiry(req, res);
+    return createInquiry(req, res, who);
   }
 
   const requestMatch = url.pathname.match(/^\/api\/requests\/([^/]+)$/);
@@ -49,6 +79,12 @@ export async function route(
     if (!['accepted', 'declined'].includes(body.status ?? ''))
       return send(res, 400, { error: 'Ungültiger Status.' });
 
+    const incoming = await requests.findOne({ id: requestMatch[1] });
+    if (
+      !incoming ||
+      !(await beers.findOne({ id: incoming.beerId, ownerId: who.id }))
+    )
+      throw new HttpError(404, 'Anfrage nicht gefunden.');
     const result = await requests.updateOne(
       { id: requestMatch[1], status: 'pending' },
       { $set: { status: body.status, active: body.status === 'accepted' } },
@@ -60,11 +96,17 @@ export async function route(
       { id: requestMatch[1] },
       { projection: { _id: 0 } },
     );
+    void notify(
+      incoming.requesterId,
+      body.status === 'accepted'
+        ? 'Deine Anfrage wurde angenommen.'
+        : 'Deine Anfrage wurde abgelehnt.',
+    );
     return send(res, 200, request);
   }
 
   if (req.method === 'POST' && url.pathname === '/api/reviews') {
-    return createReview(req, res);
+    return createReview(req, res, who);
   }
   throw new HttpError(404, 'Nicht gefunden.');
 }

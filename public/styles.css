@@ -1029,3 +1029,9 @@ dialog h3 {
 .sensory th:first-child {text-align:left}
 .pager {display:flex;align-items:center;justify-content:center;gap:14px;margin:24px auto}
 form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
+
+#account,.batch{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 5%;justify-content:flex-end}
+#account .btn,.batch .btn{min-height:36px;font-size:14px;padding:7px 14px}
+.batch{justify-content:space-between;border-bottom:1px solid var(--line);padding:16px 0}
+.batch meter{flex:1;min-width:100px;height:24px}
+#account:empty{display:none}

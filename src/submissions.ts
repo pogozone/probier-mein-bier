@@ -1,14 +1,21 @@
+import { Actor, notify } from './auth';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import crypto from 'node:crypto';
 import { send, parseBody, HttpError } from './http';
 import { beers, requests, reviews, users } from './database';
-import { card, clean } from './catalog';
+import { catalog, clean } from './catalog';
 import { limits, Scores } from './sensory';
 function id(prefix: string) {
   return prefix + '_' + crypto.randomBytes(6).toString('hex');
 }
-export async function createBeer(req: IncomingMessage, res: ServerResponse) {
+export async function createBeer(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  edit?: string,
+) {
   const body = await parseBody(req);
+  body.ownerId = actor.id;
   const required = ['ownerId', 'name', 'style', 'postalCode', 'city'];
   if (required.some((key) => !String(body[key] || '').trim())) {
     return send(res, 400, { error: 'Pflichtfelder fehlen.' });
@@ -74,12 +81,27 @@ export async function createBeer(req: IncomingMessage, res: ServerResponse) {
     createdAt: new Date().toISOString(),
   };
 
+  if (edit) {
+    const { id: unused, createdAt, ...fields } = beer;
+    if (
+      !(
+        await beers.updateOne({ id: edit, ownerId: actor.id }, { $set: fields })
+      ).matchedCount
+    )
+      throw new HttpError(404, 'Eigenes Bier nicht gefunden.');
+    return send(res, 200, await catalog(actor).card(edit));
+  }
   await beers.insertOne(beer);
-  return send(res, 201, await card(beer.id));
+  return send(res, 201, await catalog(actor).card(beer.id));
 }
 
-export async function createInquiry(req: IncomingMessage, res: ServerResponse) {
+export async function createInquiry(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+) {
   const body = await parseBody(req);
+  body.requesterId = actor.id;
   const beer = await beers.findOne(
     { id: body.beerId ?? '' },
     { projection: { _id: 0 } },
@@ -129,11 +151,23 @@ export async function createInquiry(req: IncomingMessage, res: ServerResponse) {
   };
 
   await requests.insertOne({ ...request });
+  void notify(beer.ownerId, 'Du hast eine neue Bieranfrage erhalten.');
   return send(res, 201, request);
 }
 
-export async function createReview(req: IncomingMessage, res: ServerResponse) {
+export async function createReview(
+  req: IncomingMessage,
+  res: ServerResponse,
+  actor: Actor,
+  edit?: string,
+) {
   const body = await parseBody(req);
+  body.reviewerId = actor.id;
+  if (edit) {
+    const previous = await reviews.findOne({ id: edit, reviewerId: actor.id });
+    if (!previous) throw new HttpError(404, 'Eigene Bewertung nicht gefunden.');
+    body.requestId = previous.requestId;
+  }
   const request = await requests.findOne(
     { id: body.requestId ?? '' },
     { projection: { _id: 0 } },
@@ -148,7 +182,7 @@ export async function createReview(req: IncomingMessage, res: ServerResponse) {
       error: 'Nur der anfragende Brauer darf dieses Bier bewerten.',
     });
   }
-  if (await reviews.findOne({ requestId: request.id })) {
+  if (!edit && (await reviews.findOne({ requestId: request.id }))) {
     return send(res, 409, { error: 'Diese Anfrage wurde bereits bewertet.' });
   }
 
@@ -188,10 +222,29 @@ export async function createReview(req: IncomingMessage, res: ServerResponse) {
     createdAt: new Date().toISOString(),
   };
 
+  if (edit) {
+    const { total, notes } = review;
+    if (
+      !(
+        await reviews.updateOne(
+          { id: edit, reviewerId: actor.id },
+          { $set: { total, notes, ...scores } },
+        )
+      ).matchedCount
+    )
+      throw new HttpError(404, 'Bewertung fehlt.');
+    return send(res, 200, { ok: true });
+  }
   await reviews.insertOne({ ...review });
+  const beer = await beers.findOne({ id: request.beerId });
+  if (beer)
+    void notify(beer.ownerId, 'Für dein Bier wurde eine Bewertung abgegeben.');
 
   return send(res, 201, {
     ...review,
-    reviewer: await users.findOne({ id: review.reviewerId }, clean),
+    reviewer: await users.findOne(
+      { id: actor.id },
+      { projection: { id: 1, name: 1, _id: 0 } },
+    ),
   });
 }

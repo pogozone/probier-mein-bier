@@ -1,0 +1,154 @@
+const { SMTPServer } = require('smtp-server');
+const http = require('node:http');
+const { once } = require('node:events');
+const assert = require('node:assert/strict');
+async function services(t) {
+  const codes = new Map(),
+    messages = [];
+  const mail = new SMTPServer({
+    disabledCommands: ['STARTTLS', 'AUTH'],
+    authOptional: true,
+    onData(stream, session, done) {
+      let raw = '';
+      stream.on('data', (c) => (raw += c));
+      stream.on('end', () => {
+        const address = session.envelope.rcptTo[0].address;
+        messages.push(address);
+        const pin = raw.match(/lautet (\d{6})/);
+        if (pin) codes.set(address, pin[1]);
+        done();
+      });
+    },
+  });
+  await new Promise((resolve) => mail.listen(0, '127.0.0.1', resolve));
+  t.after(() => mail.close());
+  const { generateKeyPair, SignJWT, exportJWK } = await import('jose');
+  const keys = await generateKeyPair('RS256'),
+    jwk = await exportJWK(keys.publicKey);
+  const person = {
+    email: 'a@example.org',
+    email_verified: true,
+    role: 'user',
+    application: 'pmb',
+    sub: 'id-a',
+  };
+  let params;
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, issuer);
+    const json = (v) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(v));
+    };
+    if (url.pathname.includes('well-known'))
+      return json({
+        issuer,
+        authorization_endpoint: issuer + '/authorize',
+        token_endpoint: issuer + '/token',
+        jwks_uri: issuer + '/keys',
+        userinfo_endpoint: issuer + '/userinfo',
+        response_types_supported: ['code'],
+        subject_types_supported: ['public'],
+        id_token_signing_alg_values_supported: ['RS256'],
+      });
+    if (url.pathname === '/authorize') {
+      params = url.searchParams;
+      const next = new URL(params.get('redirect_uri'));
+      next.searchParams.set('state', params.get('state'));
+      next.searchParams.set('code', 'testcode');
+      res.writeHead(302, { location: next.href });
+      res.end();
+      return;
+    }
+    if (url.pathname === '/keys') return json({ keys: [{ ...jwk, kid: '1' }] });
+    if (url.pathname === '/token') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const verifier = new URLSearchParams(body).get('code_verifier');
+      assert.equal(
+        require('node:crypto')
+          .createHash('sha256')
+          .update(verifier)
+          .digest('base64url'),
+        params.get('code_challenge'),
+      );
+      assert.equal(
+        req.headers.authorization,
+        'Basic ' + Buffer.from('pmb:test').toString('base64'),
+      );
+      const id_token = await new SignJWT({ nonce: params.get('nonce') })
+        .setProtectedHeader({ alg: 'RS256', kid: '1' })
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .setSubject(person.sub)
+        .setIssuer(issuer)
+        .setAudience('pmb')
+        .sign(keys.privateKey);
+      return json({ access_token: 'test', token_type: 'Bearer', id_token });
+    }
+    if (url.pathname === '/userinfo') return json(person);
+    res.writeHead(404);
+    res.end();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const issuer = 'http://127.0.0.1:' + server.address().port;
+  t.after(() => server.close());
+  return {
+    codes,
+    messages,
+    person,
+    env: {
+      SMTP_URL: 'smtp://127.0.0.1:' + mail.server.address().port,
+      MAIL_FROM: 'app@example.org',
+      SEASPIDER_ISSUER: issuer,
+      SEASPIDER_CLIENT_ID: 'pmb',
+      SEASPIDER_CLIENT_SECRET: 'test',
+    },
+  };
+}
+function browser(base, services) {
+  const jar = new Map();
+  async function get(url, options = {}) {
+    const r = await fetch(url, {
+      ...options,
+      headers: {
+        'X-PMB': '1',
+        cookie: [...jar].map(([k, v]) => k + '=' + v).join('; '),
+      },
+      redirect: 'manual',
+    });
+    for (const str of r.headers.getSetCookie()) {
+      const [k, v] = str.split(';')[0].split('=');
+      jar.set(k, v);
+    }
+    return r;
+  }
+  async function api(path, status = 200, body, method = body ? 'POST' : 'GET') {
+    const r = await get(base + '/api/' + path, {
+      method,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const value = await r.json();
+    assert.equal(r.status, status, path + JSON.stringify(value).slice(0, 100));
+    return value;
+  }
+  async function login(email) {
+    await api('auth/pin', 200, { email });
+    const pin = services.codes.get(email);
+    assert.ok(pin);
+    await api('auth/verify', 200, { pin });
+    await api('auth/verify', 400, { pin });
+    return (await api('bootstrap')).currentUserId;
+  }
+  async function sea(expected = 'ok') {
+    const { url } = await api('auth/sea', 200, {});
+    const redirect = await fetch(url, { redirect: 'manual' });
+    const response = await get(redirect.headers.get('location'));
+    assert.equal(
+      new URL(response.headers.get('location')).searchParams.get('auth'),
+      expected,
+    );
+  }
+  return { api, login, sea };
+}
+module.exports = { services, browser };
