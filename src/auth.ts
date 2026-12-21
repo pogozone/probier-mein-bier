@@ -1,4 +1,3 @@
-import { MailGatewayError } from './mail-gateway';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes, randomInt, createHash, createHmac } from 'node:crypto';
 import nodemailer from 'nodemailer';
@@ -10,7 +9,6 @@ import {
   secret,
   seaEnabled,
   callback,
-  gateway,
   mail,
 } from './config';
 import { send, parseBody, HttpError } from './http';
@@ -88,23 +86,25 @@ async function login(
   await sessions.insertOne({ _id: hash(token), id, sea, expires: later(ttl) });
   cookie(res, 'sid', token, ttl);
 }
-const transport = mail?.options
-  ? nodemailer.createTransport(mail.options)
-  : mail?.url
-    ? nodemailer.createTransport(mail.url)
-    : null;
+const transport = mail
+  ? nodemailer.createTransport(mail.url, {
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    })
+  : null;
 const sender = mail?.from;
 const sendMail =
-  gateway ??
-  (transport && sender
+  transport && sender
     ? async (message: { to: string; subject: string; text: string }) => {
         await transport.sendMail({ from: sender, ...message });
       }
-    : null);
+    : null;
 function logMailFailure(event: string, error: unknown) {
+  const e = error as { code?: string; responseCode?: number };
   console.error(
     event,
-    error instanceof MailGatewayError ? error.reason : 'smtp_error',
+    /^[A-Z_]{2,30}$/.test(e?.code || '') ? e.code : 'smtp_error',
+    Number.isInteger(e?.responseCode) ? e.responseCode : '',
   );
 }
 export async function notify(id: string, message: string) {

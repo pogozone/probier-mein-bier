@@ -1,8 +1,8 @@
-# Anmeldung einrichten · 0.6.2
+# Anmeldung einrichten · 0.6.4
 
 ## Zentraler Maildienst für Platform
 
-Für den gemeinsamen Versand MAIL_GATEWAY_URL und MAIL_GATEWAY_TOKEN einmal global in Platform hinterlegen. Die Installation steht im Platform-Paket unter mail-gateway/README.md. Bei konfiguriertem Maildienst verwendet die App diese HTTP-Schnittstelle für Codes und Benachrichtigungen. Die frühere SMTP-Konfiguration bleibt für Installationen ohne zentralen Maildienst verfügbar.
+Platform setzt SMTP_URL und MAIL_FROM. Lokal am Host SMTP_URL=smtp://127.0.0.1:2525/?ignoreTLS=true und MAIL_FROM auf die freigegebene Adresse setzen. Nur für den internen Relay-Hop ist TLS deaktiviert.
 
 ## Update von 0.5.0
 
@@ -13,35 +13,12 @@ Für den gemeinsamen Versand MAIL_GATEWAY_URL und MAIL_GATEWAY_TOKEN einmal glob
 
 Vorhandene Biere bleiben sichtbar. Ein altes Demo-Angebot ohne zugeordnetes Postfach kann keine Benachrichtigungen empfangen. Für neue Installationen ist SEED_DEMO standardmäßig false.
 
-## Gemeinsame Mailkonfiguration mit Apache
-
-Apache SetEnv wird beim Reverse Proxy nicht an den Node-Prozess vererbt. Die App kann eine kleine gemeinsame Datei direkt lesen.
-
-1. Nur die fünf bestehenden SetEnv-Zeilen für SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS und SITE_DOMAIN unverändert in /etc/apache2/pmb-smtp.conf verschieben. Das echte Passwort bleibt dort. Eine Direktive pro Zeile, nur literale Werte und ganzzeilige Kommentare. Keine komplette VirtualHost-Datei einbinden.
-2. An der bisherigen Stelle im VirtualHost die Zeilen durch die folgende Direktive ersetzen.
-
-```apache
-Include /etc/apache2/pmb-smtp.conf
-```
-
-3. Mit sudo apache2ctl configtest prüfen. Bei Erfolg sudo systemctl reload apache2 ausführen. Die Datei außerhalb des Webroots halten. Bei Standard-Docker mit dem Benutzer node im Image z. B. gezielt Leserechte per ACL für die Host-UID des Containerbenutzers vergeben. Keine weltweiten Leserechte.
-4. Die einzelne Datei in Platform als schreibgeschützten Bind-Mount eintragen. Im Compose-Dienst entspricht das folgendem Abschnitt.
-
-```yaml
-volumes:
-  - /etc/apache2/pmb-smtp.conf:/run/secrets/pmb-smtp.conf:ro
-```
-
-5. Image neu bauen und Container neu erstellen. Anschließend auf der Anmeldeseite einen Code anfordern. Bei Passwortwechsel die Datei aktualisieren, Apache neu laden und den Container neu erstellen.
-
-Für einen abweichenden Pfad APACHE_SMTP_FILE im Container setzen. Alternativ alle fünf Werte direkt als Umgebungsvariablen übergeben. Die gemeinsame Datei hat Vorrang. Port 587 erzwingt STARTTLS, Port 465 verwendet direkt TLS. Ein leeres Passwort deaktiviert den Mailversand. Die App verwendet noreply@emaz.de für SITE_DOMAIN emaz.de. MAIL_FROM überschreibt diese Vorgabe, falls der Anbieter einen anderen Absender verlangt.
-
 ## Weitere Variablen
 
 | Variable | Wert |
 | --- | --- |
 | PUBLIC_URL | Vollständige Browseradresse inklusive Unterverzeichnis und abschließendem Schrägstrich, z. B. https://example.org/apps/bier/ |
-| SMTP_URL | Nur als Rückfall ohne Datei und SMTP_HOST. Zugang im Format smtps://benutzer:passwort@mail.example.org:465 oder smtp://benutzer:passwort@mail.example.org:587/?requireTLS=true |
+| SMTP_URL | Zugang im Format smtps://benutzer:passwort@mail.example.org:465 oder smtp://benutzer:passwort@mail.example.org:587/?requireTLS=true |
 | MAIL_FROM | Beim Anbieter freigegebene Absenderadresse |
 | SEED_DEMO | Optional true für Beispieldaten bei leeren Sammlungen |
 

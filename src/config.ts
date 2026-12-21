@@ -1,4 +1,3 @@
-import { createGatewayClient } from './mail-gateway';
 import { mailSettings } from './mail';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,14 +36,8 @@ export const issuer = env.SEASPIDER_ISSUER || '',
   secret = env.SEASPIDER_CLIENT_SECRET || '';
 export const seaEnabled = !!(issuer && clientId && secret);
 export const callback = new URL('api/auth/callback', base).href;
-export const gateway = createGatewayClient(env);
-if (!gateway && (env.MAIL_GATEWAY_URL || env.MAIL_GATEWAY_TOKEN))
-  console.warn(
-    'mail_disabled: MAIL_GATEWAY_URL und MAIL_GATEWAY_TOKEN prüfen.',
-  );
-export const mail =
-  env.MAIL_GATEWAY_URL || env.MAIL_GATEWAY_TOKEN ? null : mailSettings(env);
-export const mailEnabled = !!(gateway || mail);
+export const mail = mailSettings(env);
+export const mailEnabled = !!mail;
 if (
   !['http:', 'https:'].includes(base.protocol) ||
   base.search ||
