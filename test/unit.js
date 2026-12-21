@@ -31,26 +31,17 @@ test('Mittelwert, eigene Punkte und Populationsstreuung', () => {
     deviation: 4,
   });
 });
-const { apacheMail, mailSettings } = require('../dist/mail');
-test('Apache SetEnv mit STARTTLS, Sonderzeichen und Absender', () => {
-  const fields = apacheMail(`SetEnv SMTP_HOST "smtp2.easywan.net"
- SetEnv SMTP_PORT "587"
- SetEnv SMTP_USER "pop1008-1"
- SetEnv SMTP_PASS "test # $ %"
- SetEnv SITE_DOMAIN "emaz.de"`);
-  const result = mailSettings(fields);
-  assert.equal(result.from, 'noreply@emaz.de');
-  assert.deepEqual(result.options, {
-    host: 'smtp2.easywan.net',
-    port: 587,
-    secure: false,
-    requireTLS: true,
-    auth: { user: 'pop1008-1', pass: 'test # $ %' },
+const { mailSettings } = require('../dist/mail');
+test('SMTP nur mit gültigem Endpunkt und Absender', () => {
+  const env = {
+    SMTP_URL: 'smtp://mail-relay:587/?ignoreTLS=true',
+    MAIL_FROM: 'app@example.org',
+  };
+  assert.deepEqual(mailSettings(env), {
+    url: env.SMTP_URL,
+    from: env.MAIL_FROM,
   });
-  assert.equal(mailSettings({ ...fields, SMTP_PASS: '' }), null);
-  assert.equal(
-    mailSettings({ ...fields, MAIL_FROM: 'post@example.org' }).from,
-    'post@example.org',
-  );
-  assert.throws(() => apacheMail('SetEnv SMTP_PASS x\nSetEnv SMTP_PASS y'));
+  for (const SMTP_URL of ['', 'http://host', 'smtp://', 'smtp://host:99999'])
+    assert.equal(mailSettings({ ...env, SMTP_URL }), null);
+  assert.equal(mailSettings({ ...env, MAIL_FROM: '' }), null);
 });

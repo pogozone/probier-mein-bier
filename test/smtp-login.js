@@ -1,43 +1,33 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
-const { once } = require('node:events');
+const { SMTPServer } = require('smtp-server');
 const { fixture } = require('./harness');
 
 test('Anmeldecode und Sitzung hinter HTTPS-Proxy mit zentralem Maildienst', async (t) => {
-  const token = 'c'.repeat(64);
   const messages = [];
-  let failGateway = false;
-  const gateway = http
-    .createServer(async (req, res) => {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      messages.push({
-        auth: req.headers.authorization,
-        ...JSON.parse(Buffer.concat(chunks)),
+  let rejectMail = false;
+  const smtp = new SMTPServer({
+    disabledCommands: ['STARTTLS', 'AUTH'],
+    authOptional: true,
+    onData(stream, session, done) {
+      let text = '';
+      stream.on('data', (chunk) => (text += chunk));
+      stream.on('end', () => {
+        if (rejectMail) return done(new Error('Rejected'));
+        messages.push({ text, from: session.envelope.mailFrom.address });
+        done();
       });
-      res.writeHead(failGateway ? 502 : 200, {
-        'Content-Type': 'application/json',
-      });
-      res.end(
-        JSON.stringify(
-          failGateway
-            ? { ok: false, code: 'smtp_delivery_failed' }
-            : { ok: true, code: 'accepted' },
-        ),
-      );
-    })
-    .listen(0, '127.0.0.1');
-  t.after(() => gateway.close());
-  await once(gateway, 'listening');
-
+    },
+  });
+  await new Promise((resolve) => smtp.listen(0, '127.0.0.1', resolve));
+  t.after(() => smtp.close());
   const { start } = await fixture(t);
   const origin = 'https://test.example';
   const base = await start({
     PUBLIC_URL: origin + '/probier-mein-bier/',
-    MAIL_GATEWAY_URL:
-      'http://127.0.0.1:' + gateway.address().port + '/send.php',
-    MAIL_GATEWAY_TOKEN: token,
+    SMTP_URL:
+      'smtp://127.0.0.1:' + smtp.server.address().port + '/?ignoreTLS=true',
+    MAIL_FROM: 'app@example.org',
   });
   const call = (action, body, headers = { origin }) =>
     fetch(base + '/api/auth/' + action, {
@@ -56,7 +46,7 @@ test('Anmeldecode und Sitzung hinter HTTPS-Proxy mit zentralem Maildienst', asyn
   const first = await call('pin', address);
   assert.equal(first.status, 200);
   const pin = messages[0].text.match(/lautet (\d{6})/)[1];
-  assert.equal(messages[0].auth, 'Bearer ' + token);
+  assert.equal(messages[0].from, 'app@example.org');
   const pending = first.headers.getSetCookie()[0];
   assert.match(pending, /Path=\/probier-mein-bier\//);
   assert.match(pending, /; Secure/);
@@ -75,7 +65,7 @@ test('Anmeldecode und Sitzung hinter HTTPS-Proxy mit zentralem Maildienst', asyn
   });
   assert.ok((await bootstrap.json()).currentUserId);
 
-  failGateway = true;
+  rejectMail = true;
   const failed = await call('pin', { email: 'failure@example.org' });
   assert.equal(failed.status, 503);
   assert.equal(failed.headers.getSetCookie().length, 0);
