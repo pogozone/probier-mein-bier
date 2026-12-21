@@ -24,6 +24,10 @@ environment:
   MONGODB_URI: mongodb://mongodb:27017
   MONGODB_DB: probier_mein_bier
 
+  PUBLIC_URL:
+    source: PUBLIC_URL
+    scope: instance
+
   MAIL_GATEWAY_URL:
     source: MAIL_GATEWAY_URL
     scope: global
