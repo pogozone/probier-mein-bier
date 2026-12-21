@@ -4,6 +4,9 @@ import { Review } from './sensory';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 export interface Beer {
+  hidden?: boolean;
+  deleting?: boolean;
+  images?: (string | null)[];
   recipeKey?: string;
   brewDate?: string;
   styleTarget?: string;

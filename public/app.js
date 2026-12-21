@@ -1,4 +1,9 @@
-const state = { data: null, view: 'market', currentUserId: '' };
+const state = {
+  data: null,
+  view: 'market',
+  workbenchTab: 'beers',
+  currentUserId: '',
+};
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 
@@ -125,6 +130,28 @@ function offerFacts(item) {
   </div>`;
 }
 
+function imageUrl(item, ref) {
+  return new URL(
+    'beers/' +
+      encodeURIComponent(item.id) +
+      '/images/' +
+      encodeURIComponent(ref),
+    API_BASE,
+  ).href;
+}
+function beerPhotos(item, single = false) {
+  const refs = (item.images || []).filter(Boolean);
+  return refs.length
+    ? '<div class="beer-photos">' +
+        (single ? refs.slice(0, 1) : refs)
+          .map(
+            (ref) =>
+              `<img loading="lazy" src="${esc(imageUrl(item, ref))}" alt="Foto von ${esc(item.name)}">`,
+          )
+          .join('') +
+        '</div>'
+    : '';
+}
 function beerCard(item) {
   const own = item.ownerId === state.currentUserId;
   const order = state.data.requests.find(
@@ -135,15 +162,16 @@ function beerCard(item) {
   );
   return `<article class="card ${item.available ? '' : 'unavailable'}">
     ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}</small></div>` : ''}
-    <div class="kicker">${esc(item.owner?.name || '')} · ${item.available ? 'verfügbar' : 'nicht verfügbar'}</div>
+    <div class="kicker">${esc(item.owner?.name || '')} · ${item.hidden ? 'verborgen' : item.available ? 'verfügbar' : 'nicht verfügbar'}</div>
     <h3>${esc(item.name)}</h3>
+    ${beerPhotos(item, true)}
     ${tags(item)}
     <p>${esc(item.description || 'Noch keine Beschreibung.')}</p>
     ${offerFacts(item)}
     <div class="actions">
-      <button class="btn secondary" data-detail="${item.id}">Ansehen</button>
+      <button class="btn secondary" data-detail="${item.id}">${own && state.view === 'mine' ? 'Bewertungen meiner Biere' : 'Ansehen'}</button>
       ${order ? `<span class="status">${order.status === 'pending' ? 'Angefragt' : reviewForRequest(order.id) ? 'Bewertet' : 'Angenommen'}</span>` : !own && item.available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
-      ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Vom Markt nehmen' : 'Verfügbar machen'}</button>` : ''}
+      ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Nicht verfügbar machen' : 'Verfügbar machen'}</button><button class="btn secondary" data-visibility="${item.id}" data-next="${!item.hidden}">${item.hidden ? 'Einblenden' : 'Verbergen'}</button><button class="btn secondary" data-delete-beer="${item.id}">Löschen</button>` : ''}
     </div>
   </article>`;
 }
@@ -171,72 +199,103 @@ function renderMine() {
   const mine = state.data.beers.filter(
     (item) => item.ownerId === state.currentUserId,
   );
-  const incoming = state.data.requests.filter((request) =>
-    mine.some((item) => item.id === request.beerId),
+  const incoming = state.data.requests.filter(
+    (q) => q.status === 'pending' && mine.some((b) => b.id === q.beerId),
   );
-  const myAccepted = state.data.requests.filter(
-    (request) =>
-      request.requesterId === state.currentUserId &&
-      request.status === 'accepted' &&
-      beer(request.beerId) &&
-      !reviewForRequest(request.id),
+  const outgoing = state.data.requests.filter(
+    (q) => q.requesterId === state.currentUserId,
   );
+  const tabs = {
+    beers: 'Meine Biere',
+    reviews: 'Meine Bewertungen',
+    requests: 'Meine Anfragen',
+    incoming: 'Anfragen an mich',
+    profile: 'Meine Daten',
+  };
+  const statuses = {
+    pending: 'Offen',
+    accepted: 'Angenommen',
+    declined: 'Abgelehnt',
+  };
+  const empty = (text) => `<div class="empty">${text}</div>`;
+  let content = '';
+  switch (state.workbenchTab) {
+    case 'reviews':
+      content =
+        state.data.reviews
+          .map(
+            (r) =>
+              `<div class="panel"><h3>${esc(beer(r.beerId)?.name)}</h3><button class="btn secondary" data-detail="${r.beerId}">Bier ansehen</button>${reviewHtml({ ...r, reviewer: user(state.currentUserId) })}</div>`,
+          )
+          .join('') || empty('Noch keine Bewertungen.');
+      break;
+    case 'requests':
+      content =
+        outgoing
+          .map(
+            (q) =>
+              `<div class="request"><div><b>${esc(beer(q.beerId)?.name)}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div></div><div class="actions"><span class="status ${q.status}">${reviewForRequest(q.id) ? 'Bewertet' : statuses[q.status]}</span><button class="btn secondary" data-detail="${q.beerId}">Ansehen</button>${q.status === 'accepted' ? `<button class="btn acid" data-review="${q.id}">${reviewForRequest(q.id) ? 'Bewertung bearbeiten' : 'Bewertung schreiben'}</button>` : ''}</div></div>`,
+          )
+          .join('') || empty('Du hast noch keine Biere angefragt.');
+      break;
+    case 'incoming':
+      content =
+        incoming
+          .map(
+            (q) =>
+              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name)}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || 'Keine Nachricht.')}</div></div><div class="actions">${beer(q.beerId)?.hidden ? '' : `<button class="btn acid" data-status="${q.id}" data-value="accepted">Annehmen</button>`}<button class="btn secondary" data-status="${q.id}" data-value="declined">Ablehnen</button><button class="btn secondary" data-delete-request="${q.id}">Löschen</button></div></div>`,
+          )
+          .join('') || empty('Keine unbeantworteten Anfragen.');
+      break;
+    case 'profile':
+      content = `<div class="panel"><label>E-Mail-Adresse<input readonly type="email" value="${esc(state.data.myEmail || '')}"></label></div>`;
+      break;
+    default:
+      content = `<div class="grid">${mine.map(beerCard).join('') || empty('Du hast noch kein Bier eingestellt.')}</div>`;
+  }
+  app.innerHTML = `<div class="view-head"><h2>Werkbank</h2></div><nav class="workbench-tabs" aria-label="Werkbank">${Object.entries(
+    tabs,
+  )
+    .map(
+      ([key, label]) =>
+        `<button class="btn secondary" aria-pressed="${state.workbenchTab === key}" data-workbench="${key}">${label}</button>`,
+    )
+    .join('')}</nav>${content}`;
+}
 
-  app.innerHTML = `<div class="view-head">
-    <div><div class="kicker">Werkbank</div><h2>Meine Biere & Reviews</h2></div>
-    <p>Hier landen Anfragen für deine Biere und angenommene Biere, die du noch bewerten sollst.</p>
-  </div>
+function openDeleteRequest(id) {
+  dialog.innerHTML = `<div class="dialog-inner"><h2>Anfrage löschen</h2><p>Die anfragende Person erhält eine E-Mail. Ohne eigene Nachricht lautet sie: Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.</p><form id="deleteRequestForm"><label>Nachricht (optional)<textarea name="message" maxlength="2000"></textarea></label><div class="actions"><button class="btn acid">Anfrage löschen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+  dialog.showModal();
+  onSubmit(document.querySelector('#deleteRequestForm'), async (event) => {
+    const message = new FormData(event.currentTarget).get('message');
+    const result = await api('requests/' + id, {
+      method: 'DELETE',
+      body: JSON.stringify({ message }),
+    });
+    dialog.close();
+    await load();
+    flash(
+      result.notified
+        ? 'Anfrage gelöscht und Nachricht versendet.'
+        : 'Anfrage gelöscht. Die E-Mail konnte nicht versendet werden.',
+    );
+  });
+}
 
-  <div class="panel"><h3>Meine Bewertungen</h3>
-  ${
-    state.data.requests
-      .filter(
-        (q) => q.requesterId === state.currentUserId && reviewForRequest(q.id),
-      )
-      .map(
-        (q) =>
-          `<button class="btn secondary" data-detail="${q.beerId}">${esc(beer(q.beerId)?.name)}</button>`,
-      )
-      .join(' ') || 'Noch keine Bewertungen.'
-  }</div>
-  <div class="panel">
-    <h3>Zu bewerten</h3>
-    ${
-      myAccepted.length
-        ? myAccepted
-            .map((request) => {
-              const item = beer(request.beerId);
-              return `<div class="request"><div><b>${esc(item.name)}</b><div class="small">von ${esc(user(item.ownerId)?.name)} · Anfrage angenommen</div>${requestDescription(request)}</div><button class="btn acid" data-review="${request.id}">Review schreiben</button></div>`;
-            })
-            .join('')
-        : '<div class="small">Nichts offen. Hervorragend.</div>'
-    }
-  </div>
-
-  <div class="panel">
-    <h3>Anfragen an meine Biere</h3>
-    ${
-      incoming.length
-        ? incoming
-            .map(
-              (request) => `<div class="request">
-      <div>
-        <b>${esc(user(request.requesterId)?.name)}</b> möchte <b>${esc(beer(request.beerId)?.name)}</b> probieren.
-        ${requestDescription(request)}
-        <div class="small">${esc(request.message || 'Keine Nachricht.')}</div>
-      </div>
-      <div class="actions">
-        <span class="status ${request.status}">${request.status}</span>
-        ${request.status === 'pending' ? `<button class="btn acid" data-status="${request.id}" data-value="accepted">Annehmen</button><button class="btn secondary" data-status="${request.id}" data-value="declined">Ablehnen</button>` : ''}
-      </div>
-    </div>`,
-            )
-            .join('')
-        : '<div class="small">Noch keine Anfragen.</div>'
-    }
-  </div>
-
-  <div class="grid">${mine.length ? mine.map(beerCard).join('') : '<div class="empty">Du hast noch kein Bier eingestellt.</div>'}</div>`;
+function photoField(edit, i) {
+  const ref = edit?.images?.[i - 1];
+  return `<div class="photo-field"><label>Bild ${i}<input type="file" name="imageFile${i}" accept="image/jpeg,image/png,image/webp"></label>${ref ? `<img src="${esc(imageUrl(edit, ref))}" alt="Aktuelles Bild ${i}"><label><input type="checkbox" name="removeImage${i}"> Bild entfernen</label>` : ''}</div>`;
+}
+function fileData(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    throw Error('Nur JPEG, PNG und WebP sind erlaubt.');
+  if (file.size > 5 * 1024 * 1024) throw Error('Maximal 5 MB je Bild.');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error('Bild konnte nicht gelesen werden.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function renderNew(edit) {
@@ -289,6 +348,7 @@ function renderNew(edit) {
       <label>Zusätzlicher Hinweis<textarea name="exchangeWanted" placeholder="z. B. Am liebsten Lager oder Pale Ale."></textarea></label>
     </fieldset>
 
+    <fieldset><legend>Bilder (optional)</legend><p class="small">Bis zu zwei Bilder, JPEG, PNG oder WebP, jeweils maximal 5 MB. Ein neu ausgewähltes Bild ersetzt das bisherige Bild im gleichen Feld.</p><div class="two-col">${photoField(edit, 1)}${photoField(edit, 2)}</div></fieldset>
     <div class="checks"><label><input type="checkbox" name="available" checked> Für Review verfügbar</label></div>
     <button class="btn acid">Bier einstellen</button>
   </form>`;
@@ -323,9 +383,16 @@ async function submitBeer(event) {
   event.preventDefault();
   const fd = new FormData(event.currentTarget);
   const id = event.currentTarget.dataset.id;
+  const images = {};
+  for (let i = 1; i <= 2; i++) {
+    const file = fd.get('imageFile' + i);
+    if (file?.size) images['image' + i] = await fileData(file);
+    else if (fd.has('removeImage' + i)) images['image' + i] = null;
+  }
   await api(id ? 'beers/' + id : 'beers', {
     method: id ? 'PATCH' : 'POST',
     body: JSON.stringify({
+      ...images,
       name: fd.get('name'),
       style: fd.get('style'),
       recipeKey: fd.get('recipeKey'),
@@ -346,7 +413,8 @@ async function submitBeer(event) {
     }),
   });
 
-  flash('Bier steht im Regal.');
+  flash('Bier gespeichert.');
+  state.workbenchTab = 'beers';
   await load();
   setView('mine');
 }
@@ -402,6 +470,7 @@ async function openDetail(beerId) {
   dialog.innerHTML = `<div class="dialog-inner">
     <div class="kicker">${esc(item.owner?.name)} · ${esc(item.style)}</div>
     <h2>${esc(item.name)}</h2>
+    ${beerPhotos(item)}
     ${tags(item)}
     <p>${esc(item.description || 'Noch keine Beschreibung.')}</p>
     ${offerFacts(item)}
@@ -544,6 +613,35 @@ document.addEventListener('click', async (event) => {
         d.request ? openRequest(d.request) : setView(d.view),
       );
     }
+    if (d.workbench) {
+      state.workbenchTab = d.workbench;
+      return renderMine();
+    }
+    if (d.deleteRequest) return openDeleteRequest(d.deleteRequest);
+    if (d.visibility) {
+      const hidden = d.next === 'true';
+      await api('beers/' + d.visibility + '/visibility', {
+        method: 'PATCH',
+        body: JSON.stringify({ hidden }),
+      });
+      await load();
+      return flash(
+        hidden
+          ? 'Bier und Bewertungen verborgen.'
+          : 'Bier und Bewertungen wieder sichtbar.',
+      );
+    }
+    if (d.deleteBeer) {
+      if (
+        !confirm(
+          'Bier samt Bildern, Anfragen und Bewertungen endgültig löschen?',
+        )
+      )
+        return;
+      await api('beers/' + d.deleteBeer, { method: 'DELETE' });
+      await load();
+      return flash('Bier gelöscht.');
+    }
     if (d.edit) {
       state.view = 'new';
       renderNew(beer(d.edit));
@@ -551,14 +649,17 @@ document.addEventListener('click', async (event) => {
       return;
     }
     if (d.revise) {
-      const r = state.detail.reviews.find((r) => r.id === d.revise);
+      const r =
+        state.data.reviews.find((r) => r.id === d.revise) ||
+        state.detail?.reviews.find((r) => r.id === d.revise);
       return openReview(r.requestId, r);
     }
     if (d.remove) {
       if (!confirm('Deine Bewertung endgültig löschen?')) return;
       await api('reviews/' + d.remove, { method: 'DELETE' });
-      dialog.close();
+      if (dialog.open) dialog.close();
       await load();
+      state.workbenchTab = 'reviews';
       setView('mine');
       return;
     }
@@ -570,7 +671,11 @@ document.addEventListener('click', async (event) => {
     if (target.dataset.close !== undefined) return dialog.close();
     if (target.dataset.request) return openRequest(target.dataset.request);
     if (target.dataset.detail) return await openDetail(target.dataset.detail);
-    if (target.dataset.review) return openReview(target.dataset.review);
+    if (target.dataset.review)
+      return openReview(
+        target.dataset.review,
+        reviewForRequest(target.dataset.review),
+      );
 
     if (target.dataset.status) {
       await api(`/api/requests/${target.dataset.status}`, {

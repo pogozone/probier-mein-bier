@@ -127,9 +127,7 @@ test('Optionales Altprofil wird vor dem ersten Login übernommen', async (t) => 
   const base = await start({ ...s.env, LEGACY_U1_EMAIL: 'alt@example.org' });
   const a = browser(base, s);
   assert.equal(await a.login('alt@example.org'), 'u1');
-  assert.ok(
-    !JSON.stringify(await a.api('bootstrap')).includes('alt@example.org'),
-  );
+  assert.ok((await a.api('bootstrap')).myEmail === 'alt@example.org');
 });
 
 test('SeaSpider-Erstanmeldung, Wiederanmeldung und Mail-Stufe bleiben getrennt', async (t) => {

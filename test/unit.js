@@ -45,3 +45,60 @@ test('SMTP nur mit gültigem Endpunkt und Absender', () => {
     assert.equal(mailSettings({ ...env, SMTP_URL }), null);
   assert.equal(mailSettings({ ...env, MAIL_FROM: '' }), null);
 });
+test('Bilddecoder akzeptiert echte Fotos, normalisiert und begrenzt sie', async () => {
+  const { normalizedImage, maxImageBytes } = require('../dist/uploads');
+  const sharp = require('sharp');
+  const original = sharp({
+    create: { width: 2000, height: 10, channels: 3, background: 'red' },
+  });
+  for (const format of ['jpeg', 'png', 'webp']) {
+    const bytes = await original.clone().toFormat(format).toBuffer();
+    const result = await normalizedImage(
+      'data:image/' + format + ';base64,' + bytes.toString('base64'),
+    );
+    const meta = await sharp(result).metadata();
+    assert.equal(meta.format, 'jpeg');
+    assert.equal(meta.width, 1800);
+  }
+  for (const image of [
+    'data:image/jpeg;base64,AAAA',
+    'data:image/svg+xml;base64,AAAA',
+    'data:image/png;base64,abc=',
+    '=',
+  ])
+    await assert.rejects(normalizedImage(image), { status: 400 });
+  await assert.rejects(
+    normalizedImage(
+      'data:image/jpeg;base64,' +
+        Buffer.alloc(maxImageBytes + 1).toString('base64'),
+    ),
+    { status: 413 },
+  );
+});
+test(
+  'Bildspeicher verweigert fehlende Schreibrechte',
+  { skip: process.getuid?.() === 0 },
+  async () => {
+    const { mkdtemp, chmod, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { spawnSync } = require('node:child_process');
+    const dir = await mkdtemp(join(tmpdir(), 'pmb-readonly-'));
+    try {
+      await chmod(dir, 0o500);
+      const r = spawnSync(
+        process.execPath,
+        [
+          '-e',
+          "require('./dist/uploads').initializeUploads().then(()=>process.exit(0),e=>{console.log(e.code);process.exit(1)})",
+        ],
+        { env: { ...process.env, UPLOADS_DIR: dir }, encoding: 'utf8' },
+      );
+      assert.equal(r.status, 1);
+      assert.match(r.stdout, /EACCES/);
+    } finally {
+      await chmod(dir, 0o700);
+      await rm(dir, { recursive: true });
+    }
+  },
+);

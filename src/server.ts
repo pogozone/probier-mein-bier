@@ -4,6 +4,8 @@ import { client, initialize, ping } from './database';
 import { base, config } from './config';
 import { HttpError, send, serve } from './http';
 import { route } from './routes';
+import { initializeUploads } from './uploads';
+import { recoverDeletions } from './beer-lifecycle';
 let ready = false,
   stopping = false;
 function log(event: string, error?: unknown) {
@@ -20,7 +22,14 @@ function log(event: string, error?: unknown) {
 async function connect() {
   while (!stopping && !ready) {
     try {
+      try {
+        await initializeUploads();
+      } catch (error) {
+        log('uploads_init_failed', error);
+        throw error;
+      }
       await initialize();
+      await recoverDeletions();
       ready = true;
       log('database_ready');
     } catch (error) {
@@ -53,7 +62,7 @@ const server = http.createServer(async (req, res) => {
       if (!ready)
         throw new HttpError(
           503,
-          'MongoDB wird initialisiert. Serverprotokoll prüfen.',
+          'Datenbank oder Bildspeicher wird initialisiert. Serverprotokoll prüfen.',
         );
       await ping();
       return send(res, 200, { status: 'ready', mongodb: 'ok' });
@@ -62,7 +71,7 @@ const server = http.createServer(async (req, res) => {
       if (!ready)
         throw new HttpError(
           503,
-          'MongoDB ist noch nicht bereit. Bitte erneut versuchen.',
+          'Datenbank oder Bildspeicher ist noch nicht bereit. Bitte erneut versuchen.',
         );
       return await route(req, res, url);
     }

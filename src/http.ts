@@ -25,14 +25,14 @@ type Body = Record<string, unknown> & {
   status?: string;
   exchangeType?: string;
 };
-export async function parseBody(req: IncomingMessage) {
+export async function parseBody(req: IncomingMessage, maxBytes = 1000000) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const part of req.iterator({ destroyOnReturn: false })) {
     size += part.length;
-    if (size > 1000000) {
+    if (size > maxBytes) {
       req.resume();
-      throw new HttpError(413, 'Maximal 1 MB pro Anfrage.');
+      throw new HttpError(413, 'Anfrage zu groß.');
     }
     chunks.push(part);
   }

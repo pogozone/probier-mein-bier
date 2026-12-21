@@ -1036,3 +1036,13 @@ form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
 .batch{justify-content:space-between;border-bottom:1px solid var(--line);padding:16px 0}
 .batch meter{flex:1;min-width:100px;height:24px}
 #account:empty{display:none}
+
+/* Werkbank and beer photos */
+.workbench-tabs { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:1.5rem; }
+.workbench-tabs [aria-pressed="true"] { background:#7b421b; color:#fff; border-color:#7b421b; }
+.beer-photos { display:flex; gap:.75rem; flex-wrap:wrap; margin:.75rem 0; }
+.beer-photos img { display:block; width: min(100%, 320px); max-height:320px; object-fit:contain; border-radius:8px; }
+.card .beer-photos img { width:100%; max-height:230px; object-fit:cover; }
+.photo-field { min-width:0; }
+.photo-field input[type=file] { max-width:100%; }
+.photo-field img { display:block; max-width:100%; max-height:180px; margin:.5rem 0; border-radius:6px; }

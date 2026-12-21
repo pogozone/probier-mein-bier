@@ -108,17 +108,19 @@ function logMailFailure(event: string, error: unknown) {
   );
 }
 export async function notify(id: string, message: string) {
-  if (!sendMail) return;
+  if (!sendMail) return false;
   try {
     const user = await users.findOne({ id });
-    if (user?.email)
-      await sendMail({
-        to: user.email,
-        subject: 'Probier mein Bier · Werkbank',
-        text: message + '\n' + base.href,
-      });
+    if (!user?.email) return false;
+    await sendMail({
+      to: user.email,
+      subject: 'Probier mein Bier · Werkbank',
+      text: message + '\n' + base.href,
+    });
+    return true;
   } catch (error) {
     logMailFailure('notification_failed', error);
+    return false;
   }
 }
 async function throttle(key: string, max: number, seconds: number) {

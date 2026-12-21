@@ -4,7 +4,8 @@ const { once } = require('node:events');
 const assert = require('node:assert/strict');
 async function services(t) {
   const codes = new Map(),
-    messages = [];
+    messages = [],
+    deliveries = [];
   const mail = new SMTPServer({
     disabledCommands: ['STARTTLS', 'AUTH'],
     authOptional: true,
@@ -14,6 +15,7 @@ async function services(t) {
       stream.on('end', () => {
         const address = session.envelope.rcptTo[0].address;
         messages.push(address);
+        deliveries.push({ address, raw });
         const pin = raw.match(/lautet (\d{6})/);
         if (pin) codes.set(address, pin[1]);
         done();
@@ -100,6 +102,7 @@ async function services(t) {
   return {
     codes,
     messages,
+    deliveries,
     person,
     env: {
       SMTP_URL: 'smtp://127.0.0.1:' + mail.server.address().port,
@@ -153,6 +156,6 @@ function browser(base, services) {
       expected,
     );
   }
-  return { api, login, sea };
+  return { api, login, sea, get };
 }
 module.exports = { services, browser };

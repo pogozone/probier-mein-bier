@@ -38,8 +38,25 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await fill('name', 'Melonaut Test');
   await fill('style', 'Pils');
   await fill('styleTarget', 'Melone, Honig');
+  const buffer = await require('sharp')({
+    create: { width: 10, height: 10, channels: 3, background: 'orange' },
+  })
+    .png()
+    .toBuffer();
+  await page
+    .locator('[name=imageFile1]')
+    .setInputFiles({ name: 'bier.png', mimeType: 'image/png', buffer });
+  await page
+    .locator('[name=imageFile2]')
+    .setInputFiles({ name: 'bier2.png', mimeType: 'image/png', buffer });
   await page.locator('#beerForm').evaluate((f) => f.requestSubmit());
-  await page.waitForSelector('article:has-text("Melonaut Test")');
+  await page.waitForSelector('article:has-text("Melonaut Test") img');
+  await click('[data-workbench=profile]');
+  assert.equal(
+    await page.locator('#app input[type=email]').inputValue(),
+    'owner@example.org',
+  );
+  await click('[data-workbench=beers]');
   await page.goto(b);
   const sample = await db
     .collection('beers')
@@ -69,11 +86,13 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await page.goto(a);
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
+  await click('[data-workbench=incoming]');
   await click('[data-value=accepted]');
-  await page.waitForSelector('.status.accepted');
+  await page.waitForSelector('[data-value=accepted]', { state: 'hidden' });
   await page.goto(b);
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
+  await click('[data-workbench=requests]');
   await click('[data-review]');
   for (const [k, n] of Object.entries({
     appearance: 5,
@@ -119,10 +138,13 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await click('[data-login]');
   await login('a@example.org');
   await click('[data-view=mine]');
+  await click('[data-workbench=reviews]');
   await click('#app [data-detail]');
-  await page.waitForSelector('[data-remove]');
+  await page.waitForSelector('dialog [data-remove]');
   page.once('dialog', (d) => d.accept());
-  await click('[data-remove]');
+  await click('dialog [data-remove]');
+  await page.waitForSelector('#app [data-remove]', { state: 'hidden' });
+  await click('[data-workbench=requests]');
   await page.waitForSelector('[data-review]');
   assert.deepEqual(errors, []);
 });

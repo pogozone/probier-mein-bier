@@ -4,6 +4,7 @@ import { Actor } from './auth';
 import { sensory } from './sensory';
 
 export const clean = { projection: { _id: 0 } };
+export const publicBeer = { hidden: { $ne: true }, deleting: { $ne: true } };
 export function catalog(actor: Actor) {
   const viewer = actor.id;
   const profiles = (ids: string[]) =>
@@ -59,7 +60,14 @@ export function catalog(actor: Actor) {
     });
   }
   async function card(id: string) {
-    const beer = await beers.findOne({ id }, clean);
+    const beer = await beers.findOne(
+      {
+        id,
+        deleting: { $ne: true },
+        $or: [{ hidden: { $ne: true } }, { ownerId: viewer }],
+      },
+      clean,
+    );
     if (!beer) return null;
     return (await cards([beer], await profiles([beer.ownerId])))[0];
   }
@@ -97,7 +105,7 @@ export function catalog(actor: Actor) {
     const size = 12;
     const [market, mine] = await Promise.all([
       beers
-        .find({}, clean)
+        .find(publicBeer, clean)
         .sort({ createdAt: -1, id: -1 })
         .skip((page - 1) * size)
         .limit(size + 1)
@@ -105,11 +113,11 @@ export function catalog(actor: Actor) {
       !viewer
         ? []
         : beers
-            .find({ ownerId: viewer }, clean)
+            .find({ ownerId: viewer, deleting: { $ne: true } }, clean)
             .sort({ createdAt: -1 })
             .toArray(),
     ]);
-    const inquiries = !viewer
+    let inquiries = !viewer
       ? []
       : await requests
           .find(
@@ -126,15 +134,16 @@ export function catalog(actor: Actor) {
     const list = market.slice(0, size);
     const all = new Map([...list, ...mine].map((b) => [b.id, b]));
     const missing = inquiries
-      .filter((q) => q.status === 'accepted' && !all.has(q.beerId))
+      .filter((q) => !all.has(q.beerId))
       .map((q) => q.beerId);
     if (missing.length)
       for (const b of await beers
-        .find({ id: { $in: missing } }, clean)
+        .find({ id: { $in: missing }, ...publicBeer }, clean)
         .toArray())
         all.set(b.id, b);
+    inquiries = inquiries.filter((q) => all.has(q.beerId));
     const items = [...all.values()];
-    const [people, done] = await Promise.all([
+    const [people, done, ownProfile] = await Promise.all([
       profiles([
         viewer,
         ...items.map((b) => b.ownerId),
@@ -146,11 +155,15 @@ export function catalog(actor: Actor) {
             reviewerId: viewer,
             requestId: { $in: inquiries.map((q) => q.id) },
           },
-          { projection: { _id: 0, requestId: 1 } },
+          clean,
         )
         .toArray(),
+      viewer
+        ? users.findOne({ id: viewer }, { projection: { _id: 0, email: 1 } })
+        : null,
     ]);
     return {
+      myEmail: ownProfile?.email || null,
       currentUserId: viewer,
       sea: actor.sea,
       seaEnabled,
@@ -169,7 +182,7 @@ export function catalog(actor: Actor) {
   async function batches(recipeKey: string) {
     const series = await beers
       .find(
-        { ownerId: viewer, recipeKey },
+        { ownerId: viewer, recipeKey, deleting: { $ne: true } },
         { projection: { id: 1, name: 1, brewDate: 1, createdAt: 1, _id: 0 } },
       )
       .sort({ brewDate: 1, createdAt: 1 })
@@ -191,7 +204,7 @@ export function catalog(actor: Actor) {
 
   async function dashboard() {
     const mine = await beers
-      .find({ ownerId: viewer }, clean)
+      .find({ ownerId: viewer, deleting: { $ne: true } }, clean)
       .sort({ brewDate: 1, createdAt: 1 })
       .toArray();
     const own = new Set(mine.map((b) => b.id));
@@ -205,7 +218,7 @@ export function catalog(actor: Actor) {
     const sent = rows.filter((r) => r.reviewerId === viewer);
     const other = await beers
       .find(
-        { id: { $in: sent.map((r) => r.beerId) } },
+        { id: { $in: sent.map((r) => r.beerId) }, ...publicBeer },
         { projection: { id: 1, name: 1, _id: 0 } },
       )
       .toArray();
@@ -224,10 +237,12 @@ export function catalog(actor: Actor) {
           profile: sensory(ratings, viewer),
         };
       }),
-      given: sent.map((r) => ({
-        ...r,
-        name: other.find((b) => b.id === r.beerId)?.name,
-      })),
+      given: sent
+        .filter((r) => other.some((b) => b.id === r.beerId))
+        .map((r) => ({
+          ...r,
+          name: other.find((b) => b.id === r.beerId)?.name,
+        })),
       received: rows.filter((r) => own.has(r.beerId)),
     };
   }

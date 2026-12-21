@@ -29,7 +29,7 @@ Der Docker-Healthcheck verwendet /health/ready. Das Manifest setzt denselben Pfa
 
 | Methode | Pfad | Ergebnis |
 | --- | --- | --- |
-| GET | /api/bootstrap?page=1 | marketIds in Seitenreihenfolge, hasNext, benötigte Biere und Profile, eigene und eingehende Anfragen sowie Referenzen eigener Bewertungen |
+| GET | /api/bootstrap?page=1 | marketIds in Seitenreihenfolge, hasNext, benötigte Biere und Profile, eigene und eingehende Anfragen sowie eigene sichtbare Bewertungen und eigene E-Mail-Adresse |
 | POST | /api/beers | Neues Angebot mit name, style, postalCode, city und mindestens einer Übergabeart. recipeKey und styleTarget sind optional. |
 | GET | /api/beers/{id} | Bier, sichtbare Bewertungen, sensory und für eigene Rezeptreihen history |
 | PATCH | /api/beers/{id}/availability | Verfügbarkeit als boolesches Feld available |
@@ -45,10 +45,12 @@ Der Docker-Healthcheck verwendet /health/ready. Das Manifest setzt denselben Pfa
 
 Schreibende Aufrufe erfordern den Header X-PMB mit Wert 1. Die Anwendung ermittelt alle Identitäten aus der Sitzung. Anmeldeaktionen liefern bei Erfolg 200. Ohne Anmeldung liefern geschützte Schreibzugriffe 401. Zu viele Anmeldeversuche führen zu 429.
 
-Das Anlegen von Daten liefert bei Erfolg 201, Lesen und Aktualisieren 200. Fehler enthalten das JSON-Feld error. Ungültige Eingaben liefern 400, falscher Verkoster 403, fehlende Ressourcen meist 404, Konflikte 409 und Anfragen über einer Million Byte 413.
+Das Anlegen von Daten liefert bei Erfolg 201, Lesen und Aktualisieren 200. Fehler enthalten das JSON-Feld error. Ungültige Eingaben liefern 400, falscher Verkoster 403, fehlende Ressourcen meist 404, Konflikte 409 und zu große Anfragen 413 (Bier-Uploads: 15 MiB, andere Aufrufe: eine Million Byte).
 
 ## Aufbau und Grenzen
 
 src/server.ts verwaltet HTTP und Lebenszyklus. src/config.ts wertet die Umgebung aus. src/http.ts übernimmt JSON und statische Dateien. src/routes.ts verteilt Anfragen, src/submissions.ts verarbeitet neue Einträge. src/database.ts verwaltet MongoDB und Indizes. src/catalog.ts erstellt die Ansichten. src/sensory.ts berechnet die Kennzahlen. Das Frontend bleibt in JavaScript und rendert die Sensorik in public/sensory.js.
 
-Der Bootstrap-Vertrag hat sich geändert. Externe Clients müssen marketIds zur Auswahl der Regalkarten verwenden. reviews enthält dort nur Anfragereferenzen. Einzelbewertungen kommen aus der Detailansicht. Die Werkbank, Rezeptreihen und Einzelbewertungen sind noch nicht paginiert. Vorhandene Anfragen ohne active bleiben über die fachliche Vorprüfung erfasst. Der partielle Index greift für neu angelegte aktive Anfragen. Es gibt keine automatische Zuordnung älterer Sude zu Rezeptreihen.
+Der Bootstrap-Vertrag hat sich geändert. Externe Clients müssen marketIds zur Auswahl der Regalkarten verwenden. reviews enthält die eigenen sichtbaren Bewertungen. Weitere Einzelbewertungen kommen aus der berechtigten Detailansicht. Die Werkbank, Rezeptreihen und Einzelbewertungen sind noch nicht paginiert. Vorhandene Anfragen ohne active bleiben über die fachliche Vorprüfung erfasst. Der partielle Index greift für neu angelegte aktive Anfragen. Es gibt keine automatische Zuordnung älterer Sude zu Rezeptreihen.
+
+[Werkbank, Bildspeicherung und Update auf 0.6.6](WERKBANK-0.6.6.md)

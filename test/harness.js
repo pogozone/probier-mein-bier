@@ -4,7 +4,12 @@ const { randomUUID } = require('node:crypto');
 const { setTimeout: pause } = require('node:timers/promises');
 const { once } = require('node:events');
 const net = require('node:net');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 async function fixture(t, offline = false) {
+  const uploads = await mkdtemp(join(tmpdir(), 'pmb-uploads-'));
+  t.after(() => rm(uploads, { recursive: true, force: true }));
   const uri = offline
     ? 'mongodb://127.0.0.1:1'
     : process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017';
@@ -40,6 +45,7 @@ async function fixture(t, offline = false) {
         SEASPIDER_ISSUER: '',
         SEASPIDER_CLIENT_ID: '',
         SEASPIDER_CLIENT_SECRET: '',
+        UPLOADS_DIR: uploads,
         ...env,
         MONGODB_URI: uri,
         MONGODB_DB: name,
@@ -64,6 +70,6 @@ async function fixture(t, offline = false) {
     }
     throw Error('Testserver nicht bereit');
   }
-  return { start, db };
+  return { start, db, uploads };
 }
 module.exports = { fixture };
