@@ -170,7 +170,7 @@ function beerCard(item) {
     ${offerFacts(item)}
     <div class="actions">
       <button class="btn secondary" data-detail="${item.id}">${own && state.view === 'mine' ? 'Bewertungen meiner Biere' : 'Ansehen'}</button>
-      ${order ? `<span class="status">${order.status === 'pending' ? 'Angefragt' : reviewForRequest(order.id) ? 'Bewertet' : 'Angenommen'}</span>` : !own && item.available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
+      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && item.available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
       ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Nicht verfügbar machen' : 'Verfügbar machen'}</button><button class="btn secondary" data-visibility="${item.id}" data-next="${!item.hidden}">${item.hidden ? 'Einblenden' : 'Verbergen'}</button><button class="btn secondary" data-delete-beer="${item.id}">Löschen</button>` : ''}
     </div>
   </article>`;
@@ -195,12 +195,46 @@ function requestDescription(request) {
   return `<div class="request-meta"><span>${handover}</span>${request.offer ? `<span>Angebot: ${esc(request.offer)}</span>` : ''}</div>`;
 }
 
+function requestLabel(q) {
+  if (q.completed) return 'Bier bewertet · Erledigt';
+  return (
+    {
+      pending: 'Offen',
+      accepted: 'Angenommen',
+      declined: 'Abgelehnt',
+      shipped: 'Verschickt',
+      handed_over: 'Übergeben',
+    }[q.status] || 'Offen'
+  );
+}
+function requestProgress(q) {
+  const date = q.fulfilledAt ? new Date(q.fulfilledAt) : null;
+  const formatted =
+    date && !Number.isNaN(date.getTime())
+      ? date.toLocaleDateString('de-DE')
+      : '';
+  const fulfilled = ['shipped', 'handed_over'].includes(q.status);
+  const event = q.status === 'shipped' ? 'verschickt' : 'übergeben';
+  return `<div class="request-progress"><span class="status ${q.completed ? 'accepted' : esc(q.status)}">${esc(requestLabel(q))}</span>${fulfilled ? `<div class="small">Das Bier wurde ${formatted ? 'am ' + esc(formatted) + ' ' : ''}${event}.</div>` : ''}${q.status === 'declined' && q.declineMessage ? `<p class="small">${esc(q.declineMessage)}</p>` : ''}</div>`;
+}
+function reviewLink(q) {
+  return q.completed && q.reviewId
+    ? `<button class="btn secondary" data-detail="${esc(q.beerId)}" data-focus-review="${esc(q.reviewId)}">Bier und Bewertung ansehen</button>`
+    : '';
+}
+function requestActions(q) {
+  if (q.completed || !['pending', 'accepted'].includes(q.status))
+    return reviewLink(q);
+  const shipping = q.handover === 'shipping';
+  return `${beer(q.beerId)?.hidden ? '' : `<button class="btn acid" data-status="${esc(q.id)}" data-value="${shipping ? 'shipped' : 'handed_over'}">${shipping ? 'Bier verschickt' : 'Bier übergeben'}</button>`}<button class="btn secondary" data-decline-request="${esc(q.id)}">Ablehnen</button>`;
+}
+
 function renderMine() {
   const mine = state.data.beers.filter(
     (item) => item.ownerId === state.currentUserId,
   );
-  const incoming = state.data.requests.filter(
-    (q) => q.status === 'pending' && mine.some((b) => b.id === q.beerId),
+  const incoming = state.data.requests.filter((q) =>
+    mine.some((b) => b.id === q.beerId),
   );
   const outgoing = state.data.requests.filter(
     (q) => q.requesterId === state.currentUserId,
@@ -211,11 +245,6 @@ function renderMine() {
     requests: 'Meine Anfragen',
     incoming: 'Anfragen an mich',
     profile: 'Meine Daten',
-  };
-  const statuses = {
-    pending: 'Offen',
-    accepted: 'Angenommen',
-    declined: 'Abgelehnt',
   };
   const empty = (text) => `<div class="empty">${text}</div>`;
   let content = '';
@@ -234,7 +263,7 @@ function renderMine() {
         outgoing
           .map(
             (q) =>
-              `<div class="request"><div><b>${esc(beer(q.beerId)?.name)}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div></div><div class="actions"><span class="status ${q.status}">${reviewForRequest(q.id) ? 'Bewertet' : statuses[q.status]}</span><button class="btn secondary" data-detail="${q.beerId}">Ansehen</button>${q.status === 'accepted' ? `<button class="btn acid" data-review="${q.id}">${reviewForRequest(q.id) ? 'Bewertung bearbeiten' : 'Bewertung schreiben'}</button>` : ''}</div></div>`,
+              `<div class="request"><div><b>${esc(beer(q.beerId)?.name)}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div>${requestProgress(q)}</div><div class="actions">${q.completed ? reviewLink(q) : `<button class="btn secondary" data-detail="${esc(q.beerId)}">Bier ansehen</button>`}${['accepted', 'shipped', 'handed_over'].includes(q.status) ? `<button class="btn acid" data-review="${esc(q.id)}">${q.completed ? 'Bewertung bearbeiten' : 'Bewertung schreiben'}</button>` : ''}</div></div>`,
           )
           .join('') || empty('Du hast noch keine Biere angefragt.');
       break;
@@ -243,9 +272,9 @@ function renderMine() {
         incoming
           .map(
             (q) =>
-              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name)}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || 'Keine Nachricht.')}</div></div><div class="actions">${beer(q.beerId)?.hidden ? '' : `<button class="btn acid" data-status="${q.id}" data-value="accepted">Annehmen</button>`}<button class="btn secondary" data-status="${q.id}" data-value="declined">Ablehnen</button><button class="btn secondary" data-delete-request="${q.id}">Löschen</button></div></div>`,
+              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name)}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || 'Keine Nachricht.')}</div>${requestProgress(q)}</div><div class="actions">${requestActions(q)}</div></div>`,
           )
-          .join('') || empty('Keine unbeantworteten Anfragen.');
+          .join('') || empty('Noch keine Anfragen an dich.');
       break;
     case 'profile':
       content = `<div class="panel"><label>E-Mail-Adresse<input readonly type="email" value="${esc(state.data.myEmail || '')}"></label></div>`;
@@ -263,21 +292,21 @@ function renderMine() {
     .join('')}</nav>${content}`;
 }
 
-function openDeleteRequest(id) {
-  dialog.innerHTML = `<div class="dialog-inner"><h2>Anfrage löschen</h2><p>Die anfragende Person erhält eine E-Mail. Ohne eigene Nachricht lautet sie: Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.</p><form id="deleteRequestForm"><label>Nachricht (optional)<textarea name="message" maxlength="2000"></textarea></label><div class="actions"><button class="btn acid">Anfrage löschen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+function openDeclineRequest(id) {
+  dialog.innerHTML = `<div class="dialog-inner"><h2>Anfrage ablehnen</h2><p>Die anfragende Person erhält eine E-Mail. Ohne eigene Nachricht lautet sie: Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.</p><form id="declineRequestForm"><label>Nachricht (optional)<textarea name="message" maxlength="2000"></textarea></label><div class="actions"><button class="btn acid">Anfrage ablehnen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
   dialog.showModal();
-  onSubmit(document.querySelector('#deleteRequestForm'), async (event) => {
+  onSubmit(document.querySelector('#declineRequestForm'), async (event) => {
     const message = new FormData(event.currentTarget).get('message');
     const result = await api('requests/' + id, {
-      method: 'DELETE',
-      body: JSON.stringify({ message }),
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'declined', message }),
     });
     dialog.close();
     await load();
     flash(
       result.notified
-        ? 'Anfrage gelöscht und Nachricht versendet.'
-        : 'Anfrage gelöscht. Die E-Mail konnte nicht versendet werden.',
+        ? 'Anfrage abgelehnt und Nachricht versendet.'
+        : 'Anfrage abgelehnt. Die E-Mail konnte nicht versendet werden.',
     );
   });
 }
@@ -446,7 +475,7 @@ function openRequest(beerId) {
   onSubmit(document.querySelector('#requestForm'), async (event) => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
-    await api('/api/requests', {
+    const result = await api('/api/requests', {
       method: 'POST',
       body: JSON.stringify({
         beerId,
@@ -457,12 +486,16 @@ function openRequest(beerId) {
       }),
     });
     dialog.close();
-    flash('Anfrage gesendet.');
+    flash(
+      result.notified
+        ? 'Anfrage gesendet.'
+        : 'Anfrage gespeichert. Die E-Mail konnte nicht versendet werden.',
+    );
     await load();
   });
 }
 
-async function openDetail(beerId) {
+async function openDetail(beerId, focusReview) {
   const detail = await api(`/api/beers/${beerId}`);
   const item = detail.beer;
   state.detail = detail;
@@ -482,10 +515,19 @@ async function openDetail(beerId) {
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div>
   </div>`;
   dialog.showModal();
+  if (focusReview) {
+    const row = [...dialog.querySelectorAll('[data-review-id]')].find(
+      (el) => el.dataset.reviewId === focusReview,
+    );
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'start' });
+    }
+  }
 }
 
 function reviewHtml(review) {
-  return `<div class="review">
+  return `<div class="review" tabindex="-1" data-review-id="${esc(review.id)}">
     ${review.reviewerId === state.currentUserId ? `<div class="actions"><button class="btn secondary" data-revise="${review.id}">Bearbeiten</button><button class="btn secondary" data-remove="${review.id}">Löschen</button></div>` : ''}
     <div class="review-score">${review.total}/50</div>
     <div class="small">${esc(review.reviewer?.name || 'Reviewer')}</div>
@@ -617,7 +659,7 @@ document.addEventListener('click', async (event) => {
       state.workbenchTab = d.workbench;
       return renderMine();
     }
-    if (d.deleteRequest) return openDeleteRequest(d.deleteRequest);
+    if (d.declineRequest) return openDeclineRequest(d.declineRequest);
     if (d.visibility) {
       const hidden = d.next === 'true';
       await api('beers/' + d.visibility + '/visibility', {
@@ -670,7 +712,11 @@ document.addEventListener('click', async (event) => {
     if (target.dataset.view) return setView(target.dataset.view);
     if (target.dataset.close !== undefined) return dialog.close();
     if (target.dataset.request) return openRequest(target.dataset.request);
-    if (target.dataset.detail) return await openDetail(target.dataset.detail);
+    if (target.dataset.detail)
+      return await openDetail(
+        target.dataset.detail,
+        target.dataset.focusReview,
+      );
     if (target.dataset.review)
       return openReview(
         target.dataset.review,
@@ -678,16 +724,21 @@ document.addEventListener('click', async (event) => {
       );
 
     if (target.dataset.status) {
-      await api(`/api/requests/${target.dataset.status}`, {
+      const result = await api(`/api/requests/${target.dataset.status}`, {
         method: 'PATCH',
         body: JSON.stringify({ status: target.dataset.value }),
       });
-      flash(
-        target.dataset.value === 'accepted'
-          ? 'Anfrage angenommen.'
-          : 'Anfrage abgelehnt.',
+      const label =
+        target.dataset.value === 'shipped'
+          ? 'Bier verschickt.'
+          : 'Bier übergeben.';
+      await load();
+      return flash(
+        label +
+          (result.notified
+            ? ' Nachricht versendet.'
+            : ' Die E-Mail konnte nicht versendet werden.'),
       );
-      return await load();
     }
 
     if (target.dataset.toggle) {

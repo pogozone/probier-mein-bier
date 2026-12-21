@@ -1,6 +1,6 @@
 {
   "name": "probier-mein-bier",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "description": "Probier mein Bier – kleines MVP für Biertausch und strukturiertes Homebrew-Feedback",
   "scripts": {

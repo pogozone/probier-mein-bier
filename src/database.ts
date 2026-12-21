@@ -29,6 +29,11 @@ interface Inquiry {
   beerId: string;
   requesterId: string;
   status: string;
+  handover?: 'shipping' | 'pickup';
+  fulfilledAt?: string;
+  declinedAt?: string;
+  declineMessage?: string;
+  active?: boolean;
   createdAt: string;
 }
 export const client = new MongoClient(config.uri, {

@@ -1,9 +1,9 @@
-# Werkbank und Bilder · 0.6.6
+# Werkbank und Bilder · aktualisiert für 0.6.7
 
 - **Meine Biere:** Angebot bearbeiten, Verfügbarkeit unabhängig von Sichtbarkeit ändern, verbergen/einblenden, erhaltene Bewertungen lesen, endgültig löschen. Beim Löschen entfallen auch Bilder, Bewertungen und Anfragen.
 - **Meine Bewertungen:** eigene sichtbare Bewertungen lesen, bearbeiten, löschen. E-Mail-Konten sehen weiterhin keine fremden Bewertungen für fremde Biere.
-- **Meine Anfragen:** Status und Bewertungen angenommener Anfragen.
-- **Anfragen an mich:** offene Anfragen annehmen, ablehnen oder löschen; beim Löschen wird über den vorhandenen SMTP-Relay eine eigene Nachricht oder der vorgegebene Standardtext versendet. Wenn der Mailversand fehlschlägt, wird das in der Oberfläche gemeldet; der Vorgang bleibt gelöscht.
+- **Meine Anfragen:** Status sowie Bewertungen versandter oder übergebener Biere.
+- **Anfragen an mich:** Anfragen bleiben sichtbar. Offene Anfragen können abgelehnt (mit optionaler Nachricht), als verschickt oder als übergeben markiert werden. Der SMTP-Relay versendet die Benachrichtigung; Versand/Übergabe erhält einen Zeitstempel. Nach Bewertung wird die Anfrage als erledigt markiert und verlinkt. Keine separate Löschfunktion. Bei Mailfehlern bleibt der Status gespeichert und die Oberfläche meldet den Fehler.
 - **Meine Daten:** eigene E-Mail-Adresse (nur lesbar).
 
 Verborgene Biere, ihre Bilder und Bewertungen sind für andere Nutzer auch über direkte API-Aufrufe und SeaSpider nicht sichtbar. Nach dem Einblenden sind vorhandene Bewertungen wieder sichtbar. Alte Dokumente ohne hidden oder images funktionieren ohne Migration.
@@ -17,7 +17,7 @@ Der Container läuft als node (UID/GID 1000). Platform mountet das vorhandene Ho
 ## Installation
 
 1. DB und ggf. vorhandenen Upload-Ordner sichern. ZIP der App in den Stamm des Repos probier-mein-bier entpacken.
-2. Platform-Patch gemäß dessen Installationsanleitung einspielen. In der bereits vorhandenen .env.production PROBIER_MEIN_BIER_UPLOADS_DIR auf das bestehende absolute Upload-Verzeichnis setzen; falls noch nicht angelegt, z. B. sudo install -d -o 1000 -g 1000 -m 0750 /data01/probier-mein-bier/uploads.
+2. Keinen neuen Platform-Patch einspielen. Das Manifest verwendet die vorhandene Funktion runtime.volumes mit hostPathEnv (wie Charakter-Kopf). Prüfen, ob diese Funktion im Platform-Checkout vorhanden ist. In der bereits vorhandenen .env.production PROBIER_MEIN_BIER_UPLOADS_DIR auf das bestehende absolute Upload-Verzeichnis setzen; falls noch nicht angelegt, z. B. sudo install -d -o 1000 -g 1000 -m 0750 /data01/probier-mein-bier/uploads.
 3. Im Platform-Repo ./platform update probier-mein-bier ausführen. Die bestehende PUBLIC_URL, SMTP-Relay- und SeaSpider-Konfiguration nicht ändern.
 4. Rechte im Container prüfen: docker exec platform-probier-mein-bier sh -c 'id; test -r /app/uploads && test -w /app/uploads && test -x /app/uploads && echo OK'. Anschließend ein Testbild laden.
 
@@ -28,7 +28,7 @@ POST /api/beers und PATCH /api/beers/{id} akzeptieren image1 und image2 als Data
 PATCH /api/beers/{id}/visibility akzeptiert {hidden: true|false}.
 DELETE /api/beers/{id} löscht das eigene Bier samt abhängigen Einträgen.
 GET /api/beers/{id}/images/{dateiname} liefert ein geschütztes JPEG.
-DELETE /api/requests/{id} akzeptiert optional {message: "..."} und liefert {ok, notified}; nur der Anbieter einer offenen Anfrage ist berechtigt.
+PATCH /api/requests/{id} akzeptiert status declined, shipped oder handed_over, bei Ablehnung optional message; der Anbieter darf nur offene oder bereits früher angenommene, unbewertete Anfragen bearbeiten. DELETE ist nicht erlaubt (405). GET /api/bootstrap liefert completed und reviewId, abgeleitet vom Vorhandensein der zugehörigen Bewertung. Beim Löschen einer Bewertung wird die Anfrage wieder als unbewertet angezeigt. Bestehende accepted-Anfragen bleiben bewertbar.
 
 ## Tests
 

@@ -140,7 +140,10 @@ export async function route(
   }
 
   const requestMatch = url.pathname.match(/^\/api\/requests\/([^/]+)$/);
-  if (requestMatch && ['PATCH', 'DELETE'].includes(req.method || '')) {
+  if (requestMatch && req.method === 'DELETE') {
+    throw new HttpError(405, 'Anfragen können nicht gelöscht werden.');
+  }
+  if (requestMatch && req.method === 'PATCH') {
     const body = await parseBody(req);
     const incoming = await requests.findOne({ id: requestMatch[1] });
     if (!incoming) throw new HttpError(404, 'Anfrage nicht gefunden.');
@@ -151,54 +154,63 @@ export async function route(
         deleting: { $ne: true },
       });
       if (!beer) throw new HttpError(404, 'Anfrage nicht gefunden.');
-      if (req.method === 'DELETE') {
-        if (
-          body.message != null &&
-          (typeof body.message !== 'string' || body.message.length > 2000)
-        )
-          throw new HttpError(
-            400,
-            'Die Nachricht darf höchstens 2000 Zeichen enthalten.',
-          );
-        const message =
-          String(body.message || '').trim() ||
-          'Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.';
-        const result = await requests.deleteOne({
-          id: incoming.id,
-          status: 'pending',
-        });
-        if (!result.deletedCount)
-          throw new HttpError(
-            409,
-            'Nur unbeantwortete Anfragen können gelöscht werden.',
-          );
-        const notified = await notify(incoming.requesterId, message);
-        return send(res, 200, { ok: true, notified });
-      }
-      if (!['accepted', 'declined'].includes(body.status || ''))
+      const current = await requests.findOne({ id: incoming.id });
+      if (
+        !current ||
+        !['pending', 'accepted'].includes(current.status) ||
+        (await reviews.findOne({ requestId: incoming.id }))
+      )
+        throw new HttpError(409, 'Die Anfrage wurde bereits bearbeitet.');
+      const status = body.status;
+      if (
+        status !== 'declined' &&
+        status !== 'shipped' &&
+        status !== 'handed_over'
+      )
         throw new HttpError(400, 'Ungültiger Status.');
-      if (beer.hidden && body.status === 'accepted')
+      if (status !== 'declined' && beer.hidden)
         throw new HttpError(409, 'Das Bier ist verborgen.');
-      const result = await requests.updateOne(
-        { id: incoming.id, status: 'pending' },
-        { $set: { status: body.status!, active: body.status === 'accepted' } },
-      );
-      if (!result.matchedCount)
+      if (
+        status !== 'declined' &&
+        status !== (current.handover === 'shipping' ? 'shipped' : 'handed_over')
+      )
         throw new HttpError(
           409,
-          'Anfrage fehlt oder wurde bereits entschieden.',
+          'Die Aktion passt nicht zur vereinbarten Übergabeart.',
         );
-      const request = await requests.findOne(
-        { id: incoming.id },
-        { projection: { _id: 0 } },
+      if (
+        body.message != null &&
+        (typeof body.message !== 'string' || body.message.length > 2000)
+      )
+        throw new HttpError(
+          400,
+          'Die Nachricht darf höchstens 2000 Zeichen enthalten.',
+        );
+      const now = new Date().toISOString();
+      const message =
+        status === 'declined'
+          ? String(body.message || '').trim() ||
+            'Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.'
+          : status === 'shipped'
+            ? `Dein angefragtes Bier „${beer.name}“ wurde verschickt.`
+            : `Dein angefragtes Bier „${beer.name}“ wurde übergeben.`;
+      const fields =
+        status === 'declined'
+          ? { status, active: false, declinedAt: now, declineMessage: message }
+          : { status, active: true, fulfilledAt: now };
+      const result = await requests.updateOne(
+        { id: current.id, status: current.status },
+        { $set: fields },
       );
-      void notify(
-        incoming.requesterId,
-        body.status === 'accepted'
-          ? 'Deine Anfrage wurde angenommen.'
-          : 'Deine Anfrage wurde abgelehnt.',
-      );
-      return send(res, 200, request);
+      if (!result.matchedCount)
+        throw new HttpError(409, 'Anfrage wurde bereits bearbeitet.');
+      const notified = await notify(current.requesterId, message);
+      return send(res, 200, {
+        ...current,
+        ...fields,
+        _id: undefined,
+        notified,
+      });
     });
   }
 

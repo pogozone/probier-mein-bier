@@ -23,7 +23,7 @@ export function catalog(actor: Actor) {
           .find({
             beerId: { $in: items.map((i) => i.id) },
             requesterId: viewer,
-            status: { $in: ['pending', 'accepted'] },
+            status: { $in: ['pending', 'accepted', 'shipped', 'handed_over'] },
           })
           .toArray()
       : [];
@@ -143,7 +143,7 @@ export function catalog(actor: Actor) {
         all.set(b.id, b);
     inquiries = inquiries.filter((q) => all.has(q.beerId));
     const items = [...all.values()];
-    const [people, done, ownProfile] = await Promise.all([
+    const [people, done, ownProfile, completed] = await Promise.all([
       profiles([
         viewer,
         ...items.map((b) => b.ownerId),
@@ -161,7 +161,22 @@ export function catalog(actor: Actor) {
       viewer
         ? users.findOne({ id: viewer }, { projection: { _id: 0, email: 1 } })
         : null,
+      reviews
+        .find(
+          { requestId: { $in: inquiries.map((q) => q.id) } },
+          {
+            projection: {
+              _id: 0,
+              id: 1,
+              requestId: 1,
+              beerId: 1,
+              reviewerId: 1,
+            },
+          },
+        )
+        .toArray(),
     ]);
+    const reviewByRequest = new Map(completed.map((r) => [r.requestId, r]));
     return {
       myEmail: ownProfile?.email || null,
       currentUserId: viewer,
@@ -171,7 +186,16 @@ export function catalog(actor: Actor) {
       mailEnabled,
       users: people,
       beers: await cards(items, people),
-      requests: inquiries,
+      requests: inquiries.map((q) => {
+        const review = reviewByRequest.get(q.id);
+        const reviewId =
+          review &&
+          review.beerId === q.beerId &&
+          review.reviewerId === q.requesterId
+            ? review.id
+            : null;
+        return { ...q, completed: !!reviewId, reviewId };
+      }),
       reviews: done,
       page,
       hasNext: market.length > size,

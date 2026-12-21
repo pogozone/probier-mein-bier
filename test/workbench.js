@@ -87,9 +87,9 @@ test('Werkbank: Fotos, Persistenz, Besitzerrechte, Sichtbarkeit, Mail und Kaskad
   assert.deepEqual(await readdir(uploads), [ref]);
   const q = await reviewer.api('requests', 201, { beerId: item.id });
   const q2 = await third.api('requests', 201, { beerId: item.id });
-  await third.api('requests/' + q.id, 404, { message: 'fremd' }, 'DELETE');
-  await owner.api('requests/' + q.id, 200, { status: 'accepted' }, 'PATCH');
-  await owner.api('requests/' + q.id, 409, {}, 'DELETE');
+  await third.api('requests/' + q.id, 405, { message: 'fremd' }, 'DELETE');
+  await owner.api('requests/' + q.id, 200, { status: 'handed_over' }, 'PATCH');
+  await owner.api('requests/' + q.id, 405, {}, 'DELETE');
   const scores = {
     appearance: 4,
     aroma: 7,
@@ -145,8 +145,8 @@ test('Werkbank: Fotos, Persistenz, Besitzerrechte, Sichtbarkeit, Mail und Kaskad
       await owner.api(
         'requests/' + q2.id,
         200,
-        { message: 'Eigene Nachricht' },
-        'DELETE',
+        { status: 'declined', message: 'Eigene Nachricht' },
+        'PATCH',
       )
     ).notified,
     true,
@@ -157,9 +157,20 @@ test('Werkbank: Fotos, Persistenz, Besitzerrechte, Sichtbarkeit, Mail und Kaskad
         d.address === 'third@example.org' && d.raw.includes('Eigene Nachricht'),
     ),
   );
+  assert.equal(
+    (await db.collection('requests').findOne({ id: q2.id })).status,
+    'declined',
+  );
   const again = await third.api('requests', 201, { beerId: item.id });
   assert.equal(
-    (await owner.api('requests/' + again.id, 200, {}, 'DELETE')).notified,
+    (
+      await owner.api(
+        'requests/' + again.id,
+        200,
+        { status: 'declined' },
+        'PATCH',
+      )
+    ).notified,
     true,
   );
   assert.ok(
@@ -184,4 +195,115 @@ test('Werkbank: Fotos, Persistenz, Besitzerrechte, Sichtbarkeit, Mail und Kaskad
     );
   assert.deepEqual(await readdir(uploads), []);
   assert.equal(await db.collection('users').countDocuments({ id: ownerId }), 1);
+});
+
+test('Anfrage-Lebenszyklus: Versand, Übergabe, Ablehnung, Datum, Abschluss und Berechtigungen', async (t) => {
+  const s = await services(t);
+  const { start, db } = await fixture(t);
+  const base = await start(s.env);
+  const owner = browser(base, s),
+    requester = browser(base, s),
+    stranger = browser(base, s);
+  await owner.login('owner@example.org');
+  await requester.login('a@example.org');
+  await stranger.login('stranger@example.org');
+  const offer = {
+    name: 'Lebenszyklus',
+    style: 'Pils',
+    postalCode: '80803',
+    city: 'München',
+    available: true,
+    pickupAvailable: true,
+    shippingAvailable: true,
+    shippingCost: 0,
+  };
+  const item = await owner.api('beers', 201, offer);
+  const q = await requester.api('requests', 201, {
+    beerId: item.id,
+    handover: 'shipping',
+    message: 'Bitte per Post',
+  });
+  assert.equal(q.notified, true);
+  assert.ok(
+    s.deliveries.some(
+      (d) =>
+        d.address === 'owner@example.org' && d.raw.includes('Bitte per Post'),
+    ),
+  );
+  const path = 'requests/' + q.id;
+  const scores = {
+    appearance: 4,
+    aroma: 7,
+    flavor: 15,
+    mouthfeel: 4,
+    overall: 8,
+    requestId: q.id,
+  };
+  await requester.api('reviews', 400, scores);
+  await requester.api(path, 404, { status: 'shipped' }, 'PATCH');
+  await stranger.api(path, 404, { status: 'declined' }, 'PATCH');
+  await owner.api(path, 405, {}, 'DELETE');
+  await owner.api(path, 400, { status: 'accepted' }, 'PATCH');
+  await owner.api(path, 409, { status: 'handed_over' }, 'PATCH');
+  const results = await Promise.allSettled([
+    owner.api(path, 200, { status: 'shipped' }, 'PATCH'),
+    owner.api(path, 200, { status: 'shipped' }, 'PATCH'),
+  ]);
+  const success = results.filter((x) => x.status === 'fulfilled');
+  assert.equal(success.length, 1);
+  assert.equal(success[0].value.notified, true);
+  assert.ok(Number.isFinite(Date.parse(success[0].value.fulfilledAt)));
+  assert.equal(
+    (await db.collection('requests').findOne({ id: q.id })).fulfilledAt,
+    success[0].value.fulfilledAt,
+  );
+  assert.equal(
+    s.deliveries.filter(
+      (d) => d.address === 'a@example.org' && d.raw.includes('verschickt'),
+    ).length,
+    1,
+  );
+  await owner.api(path, 409, { status: 'declined' }, 'PATCH');
+  let incoming = (await owner.api('bootstrap')).requests.find(
+    (x) => x.id === q.id,
+  );
+  assert.equal(incoming.completed, false);
+  assert.equal(incoming.status, 'shipped');
+  const r = await requester.api('reviews', 201, scores);
+  for (const client of [owner, requester]) {
+    const current = (await client.api('bootstrap')).requests.find(
+      (x) => x.id === q.id,
+    );
+    assert.equal(current.completed, true);
+    assert.equal(current.reviewId, r.id);
+    assert.equal(current.fulfilledAt, success[0].value.fulfilledAt);
+  }
+  assert.ok(
+    !(await stranger.api('bootstrap')).requests.some((x) => x.id === q.id),
+  );
+  await requester.api('reviews/' + r.id, 200, null, 'DELETE');
+  assert.equal(
+    (await owner.api('bootstrap')).requests.find((x) => x.id === q.id)
+      .completed,
+    false,
+  );
+  const p = await stranger.api('requests', 201, {
+    beerId: item.id,
+    handover: 'pickup',
+  });
+  const handed = await owner.api(
+    'requests/' + p.id,
+    200,
+    { status: 'handed_over' },
+    'PATCH',
+  );
+  assert.equal(handed.notified, true);
+  assert.ok(handed.fulfilledAt);
+  assert.ok(
+    s.deliveries.some(
+      (d) =>
+        d.address === 'stranger@example.org' &&
+        d.raw.replace(/=C3=BC/gi, 'ü').includes('übergeben'),
+    ),
+  );
 });

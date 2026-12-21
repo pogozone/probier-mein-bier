@@ -34,7 +34,7 @@ Der Docker-Healthcheck verwendet /health/ready. Das Manifest setzt denselben Pfa
 | GET | /api/beers/{id} | Bier, sichtbare Bewertungen, sensory und für eigene Rezeptreihen history |
 | PATCH | /api/beers/{id}/availability | Verfügbarkeit als boolesches Feld available |
 | POST | /api/requests | beerId, handover mit pickup oder shipping, optional offer und message |
-| PATCH | /api/requests/{id} | status mit accepted oder declined für eine offene Anfrage |
+| PATCH | /api/requests/{id} | status mit declined (optional message), shipped oder handed_over; Versand/Übergabe mit Zeitstempel |
 | POST | /api/reviews | requestId, appearance, aroma, flavor, mouthfeel, overall und optionale notes mit descriptors, faults und Freitexten |
 | PATCH | /api/beers/{id} | Vollständiges eigenes Angebot bearbeiten |
 | PATCH oder DELETE | /api/reviews/{id} | Eigene Bewertung ändern oder löschen |
@@ -53,4 +53,4 @@ src/server.ts verwaltet HTTP und Lebenszyklus. src/config.ts wertet die Umgebung
 
 Der Bootstrap-Vertrag hat sich geändert. Externe Clients müssen marketIds zur Auswahl der Regalkarten verwenden. reviews enthält die eigenen sichtbaren Bewertungen. Weitere Einzelbewertungen kommen aus der berechtigten Detailansicht. Die Werkbank, Rezeptreihen und Einzelbewertungen sind noch nicht paginiert. Vorhandene Anfragen ohne active bleiben über die fachliche Vorprüfung erfasst. Der partielle Index greift für neu angelegte aktive Anfragen. Es gibt keine automatische Zuordnung älterer Sude zu Rezeptreihen.
 
-[Werkbank, Bildspeicherung und Update auf 0.6.6](WERKBANK-0.6.6.md)
+[Werkbank, Bildspeicherung und Update auf 0.6.7](WERKBANK-0.6.6.md)

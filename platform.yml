@@ -3,7 +3,7 @@ manifestVersion: "1"
 app:
   name: probier-mein-bier
   displayName: "Probier mein Bier"
-  version: "0.6.6"
+  version: "0.6.7"
 
 docker:
   dockerfile: Dockerfile
@@ -11,14 +11,15 @@ docker:
 
 deployment:
   mailRelay: true
-  bindMounts:
-    - source: UPLOADS_DIR
-      target: /app/uploads
 
 runtime:
   type: node
   port: 3411
   healthcheck: /health/ready
+  volumes:
+    uploads:
+      target: /app/uploads
+      hostPathEnv: UPLOADS_DIR
 
 database:
   type: mongodb

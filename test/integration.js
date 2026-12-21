@@ -41,8 +41,13 @@ test('Anonyme Ansicht, drei Konten, Eigentum, Blindheit, E-Mail, SeaSpider, Expo
       beerId: id,
       requesterId: owner,
     });
-    await client.api('requests/' + q.id, 404, { status: 'accepted' }, 'PATCH');
-    await b.api('requests/' + q.id, 200, { status: 'accepted' }, 'PATCH');
+    await client.api(
+      'requests/' + q.id,
+      404,
+      { status: 'handed_over' },
+      'PATCH',
+    );
+    await b.api('requests/' + q.id, 200, { status: 'handed_over' }, 'PATCH');
     await b.api('requests/' + q.id, 409, { status: 'declined' }, 'PATCH');
     if (client === a) {
       await a.sea();

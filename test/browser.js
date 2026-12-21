@@ -87,8 +87,13 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
   await click('[data-workbench=incoming]');
-  await click('[data-value=accepted]');
-  await page.waitForSelector('[data-value=accepted]', { state: 'hidden' });
+  await click('[data-value=handed_over]');
+  await page.waitForSelector('[data-value=handed_over]', { state: 'hidden' });
+  assert.match(
+    await page.innerText('.request-progress'),
+    /Das Bier wurde am \d+\.\d+\.\d+ übergeben/,
+  );
+  assert.equal(await page.locator('[data-decline-request]').count(), 0);
   await page.goto(b);
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
@@ -112,6 +117,20 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await click('#reviewForm .acid');
   await page.waitForSelector('.review-score:has-text("44/50")');
   await click('[data-close]');
+  await page.goto(a);
+  await page.waitForSelector('.card');
+  await click('[data-view=mine]');
+  await click('[data-workbench=incoming]');
+  assert.match(
+    await page.innerText('.request-progress'),
+    /Bier bewertet · Erledigt/i,
+  );
+  await click('[data-focus-review]');
+  await page.waitForSelector('dialog .review:focus');
+  assert.match(await page.innerText('dialog .review:focus'), /44\/50/);
+  await click('[data-close]');
+  await page.goto(b);
+  await page.waitForSelector('.card');
   await click('[data-sea]');
   await page.waitForSelector('[data-dashboard]');
   await click('[data-dashboard]');

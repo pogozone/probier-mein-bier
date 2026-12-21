@@ -198,7 +198,7 @@ export async function createInquiry(
       id: id('req'),
       beerId: String(body.beerId),
       requesterId: String(body.requesterId),
-      handover,
+      handover: handover as 'shipping' | 'pickup',
       offer: String(body.offer || '').trim(),
       message: String(body.message || '').trim(),
       status: 'pending',
@@ -207,8 +207,19 @@ export async function createInquiry(
     };
 
     await requests.insertOne({ ...request });
-    void notify(beer.ownerId, 'Du hast eine neue Bieranfrage erhalten.');
-    return send(res, 201, request);
+    const notified = await notify(
+      beer.ownerId,
+      [
+        `Du hast eine neue Anfrage für „${beer.name}“ erhalten.`,
+        `Übergabe: ${handover === 'shipping' ? 'Versand' : 'Abholung'}`,
+        request.offer && `Angebot: ${request.offer}`,
+        request.message && `Nachricht: ${request.message}`,
+        'Du findest die Anfrage in deiner Werkbank unter „Anfragen an mich“.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    return send(res, 201, { ...request, notified });
   });
 }
 
@@ -229,9 +240,10 @@ export async function createReview(
     { id: body.requestId ?? '' },
     { projection: { _id: 0 } },
   );
-  if (!request || request.status !== 'accepted') {
+  const reviewable = ['accepted', 'shipped', 'handed_over']; // accepted: legacy requests
+  if (!request || !reviewable.includes(request.status)) {
     return send(res, 400, {
-      error: 'Für dieses Bier gibt es keine angenommene Anfrage.',
+      error: 'Das Bier wurde noch nicht verschickt oder übergeben.',
     });
   }
   return withBeerLock(request.beerId, async () => {
@@ -241,7 +253,7 @@ export async function createReview(
         hidden: { $ne: true },
         deleting: { $ne: true },
       })) ||
-      !(await requests.findOne({ id: request.id, status: 'accepted' }))
+      !(await requests.findOne({ id: request.id, status: { $in: reviewable } }))
     )
       throw new HttpError(404, 'Bier nicht gefunden.');
     if (request.requesterId !== body.reviewerId) {

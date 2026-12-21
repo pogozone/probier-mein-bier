@@ -1046,3 +1046,7 @@ form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
 .photo-field { min-width:0; }
 .photo-field input[type=file] { max-width:100%; }
 .photo-field img { display:block; max-width:100%; max-height:180px; margin:.5rem 0; border-radius:6px; }
+
+.request-progress { margin-top: .5rem; }
+.request-progress .small { margin-top: .35rem; }
+.review:focus { outline: 2px solid currentColor; outline-offset: 3px; }
