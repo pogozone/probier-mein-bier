@@ -1,10 +1,12 @@
-import { MongoClient } from 'mongodb';
-import { config, root } from './config';
-import { Review } from './sensory';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { MongoClient } from "mongodb";
+import { config, root } from "./config";
+import { Review } from "./sensory";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 export interface Beer {
   hidden?: boolean;
+  moderatedHidden?: boolean;
+  hiddenBeforeModeration?: boolean;
   deleting?: boolean;
   images?: (string | null)[];
   recipeKey?: string;
@@ -22,6 +24,9 @@ export interface Beer {
   createdAt: string;
 }
 interface User {
+  createdAt?: string;
+  lastActivityAt?: string;
+  suspendedAt?: string;
   email?: string;
   identity?: string;
   id: string;
@@ -43,7 +48,7 @@ export interface Inquiry {
   beerId: string;
   requesterId: string;
   status: string;
-  handover?: 'shipping' | 'pickup';
+  handover?: "shipping" | "pickup";
   ownerId?: string;
   beerName?: string;
   shippingAddress?: {
@@ -77,31 +82,51 @@ export const client = new MongoClient(config.uri, {
   timeoutMS: 4000,
 });
 export const db = client.db(config.db);
-export const users = db.collection<User>('users'),
-  beers = db.collection<Beer>('beers'),
-  requests = db.collection<Inquiry>('requests'),
-  reviews = db.collection<Review>('reviews');
+export const users = db.collection<User>("users"),
+  beers = db.collection<Beer>("beers"),
+  requests = db.collection<Inquiry>("requests"),
+  reviews = db.collection<Review>("reviews");
+export const audit = db.collection<{
+  id: string;
+  actorId: string;
+  action: string;
+  targetId: string;
+  reason: string;
+  createdAt: string;
+  outcome: "pending" | "success" | "failed";
+}>("adminAudit");
+export const mailEvents = db.collection<{
+  event: string;
+  code: string;
+  at: Date;
+}>("mailEvents");
 export const ping = () => db.command({ ping: 1 }, { timeoutMS: 1800 });
 export async function initialize() {
   await client.connect();
   await users.createIndex(
     { email: 1 },
-    { unique: true, partialFilterExpression: { email: { $type: 'string' } } },
+    { unique: true, partialFilterExpression: { email: { $type: "string" } } },
   );
   await users.createIndex(
     { identity: 1 },
     {
       unique: true,
-      partialFilterExpression: { identity: { $type: 'string' } },
+      partialFilterExpression: { identity: { $type: "string" } },
     },
   );
-  for (const name of ['sessions', 'otp', 'limits', 'flows'])
+  for (const name of ["sessions", "otp", "limits", "flows"])
     await db
       .collection(name)
       .createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
-  for (const name of ['users', 'beers', 'requests', 'reviews'])
+  for (const name of ["users", "beers", "requests", "reviews"])
     await db.collection(name).createIndex({ id: 1 }, { unique: true });
   await Promise.all([
+    audit.createIndex({ createdAt: -1 }),
+    audit.createIndex({ id: 1 }, { unique: true }),
+    mailEvents.createIndex({ at: 1 }, { expireAfterSeconds: 30 * 86400 }),
+    users.createIndex({ createdAt: -1 }),
+    users.createIndex({ lastActivityAt: -1 }),
+    db.collection("sessions").createIndex({ id: 1 }),
     beers.createIndex({ ownerId: 1, recipeKey: 1, brewDate: 1 }),
     requests.createIndex(
       { beerId: 1, requesterId: 1, active: 1 },
@@ -120,7 +145,7 @@ export async function initialize() {
   const legacy = process.env.LEGACY_U1_EMAIL?.trim().toLowerCase();
   if (legacy) {
     const old = await users.findOne({
-      id: 'u1',
+      id: "u1",
       email: { $exists: false },
       identity: { $exists: false },
     });
@@ -129,7 +154,7 @@ export async function initialize() {
         !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(legacy) ||
         (await users.findOne({ email: legacy }))
       ) {
-        console.error('legacy_u1_email_invalid_or_in_use');
+        console.error("legacy_u1_email_invalid_or_in_use");
       } else
         await users.updateOne(
           {
@@ -143,11 +168,11 @@ export async function initialize() {
   }
   if (config.seed) {
     const seed: Record<string, { id: string }[]> = JSON.parse(
-      readFileSync(join(root, 'data/seed.json'), 'utf8'),
+      readFileSync(join(root, "data/seed.json"), "utf8"),
     );
-    for (const name of ['users', 'beers', 'requests', 'reviews'])
+    for (const name of ["users", "beers", "requests", "reviews"])
       if (await db.collection(name).findOne({})) return;
-    for (const name of ['beers', 'requests', 'reviews', 'users'])
+    for (const name of ["beers", "requests", "reviews", "users"])
       for (const row of seed[name])
         await db
           .collection(name)

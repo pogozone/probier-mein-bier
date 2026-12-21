@@ -1,28 +1,28 @@
 const state = {
   data: null,
-  view: 'market',
-  workbenchTab: 'beers',
-  currentUserId: '',
-  requestFilters: { incoming: 'all', requests: 'all' },
+  view: "market",
+  workbenchTab: "beers",
+  currentUserId: "",
+  requestFilters: { incoming: "all", requests: "all" },
 };
-const app = document.querySelector('#app');
-const dialog = document.querySelector('#dialog');
+const app = document.querySelector("#app");
+const dialog = document.querySelector("#dialog");
 
 const esc = (value) =>
-  String(value ?? '').replace(
+  String(value ?? "").replace(
     /[&<>'"]/g,
     (char) =>
       ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        "'": '&#039;',
-        '"': '&quot;',
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "'": "&#039;",
+        '"': "&quot;",
       })[char],
   );
 
 const money = (value) =>
-  new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
+  new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(
     Number(value || 0),
   );
 const user = (id) => state.data.users.find((item) => item.id === id);
@@ -30,50 +30,50 @@ const beer = (id) => state.data.beers.find((item) => item.id === id);
 const reviewForRequest = (id) =>
   state.data.reviews.find((review) => review.requestId === id);
 
-const API_BASE = new URL('./api/', document.baseURI);
+const API_BASE = new URL("./api/", document.baseURI);
 
 async function api(url, options = {}) {
-  const endpoint = String(url).replace(/^\/api\/?/, '');
+  const endpoint = String(url).replace(/^\/api\/?/, "");
   const requestUrl = new URL(endpoint, API_BASE);
   const response = await fetch(requestUrl, {
     ...options,
     headers: {
-      'X-PMB': '1',
-      'Content-Type': 'application/json',
+      "X-PMB": "1",
+      "Content-Type": "application/json",
       ...(options.headers || {}),
     },
   });
   const body = await response.json().catch(() => {
     throw Error(
-      'Keine JSON-Antwort vom Server (HTTP ' + response.status + ').',
+      "Keine JSON-Antwort vom Server (HTTP " + response.status + ").",
     );
   });
-  if (!response.ok) throw new Error(body.error || 'Fehler');
+  if (!response.ok) throw new Error(body.error || "Fehler");
   return body;
 }
 
 async function load(page = state.data?.page || 1) {
-  state.data = await api('/api/bootstrap?page=' + page);
+  state.data = await api("/api/bootstrap?page=" + page);
   state.currentUserId = state.data.currentUserId;
   accountBar();
-  if (!state.currentUserId && state.view !== 'market') state.view = 'market';
+  if (!state.currentUserId && state.view !== "market") state.view = "market";
   render();
 }
 
 function onSubmit(form, handler) {
-  form.addEventListener('submit', async (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (form.dataset.busy) return;
-    form.dataset.busy = '1';
-    form.querySelector('[role=alert]')?.remove();
+    form.dataset.busy = "1";
+    form.querySelector("[role=alert]")?.remove();
     try {
       await handler(event);
     } catch (error) {
-      const alert = document.createElement('div');
-      alert.setAttribute('role', 'alert');
+      const alert = document.createElement("div");
+      alert.setAttribute("role", "alert");
       alert.textContent = error.message;
       form.append(alert);
-      alert.scrollIntoView({ block: 'nearest' });
+      alert.scrollIntoView({ block: "nearest" });
     } finally {
       delete form.dataset.busy;
     }
@@ -81,7 +81,7 @@ function onSubmit(form, handler) {
 }
 
 function flash(message) {
-  const box = document.querySelector('#flash');
+  const box = document.querySelector("#flash");
   box.textContent = message;
   box.hidden = false;
   clearTimeout(flash.timer);
@@ -92,50 +92,50 @@ function flash(message) {
 
 function setView(view) {
   state.view = view;
-  document.querySelectorAll('.nav-link').forEach((button) => {
-    button.classList.toggle('active', button.dataset.view === view);
+  document.querySelectorAll(".nav-link").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === view);
   });
   render();
   window.scrollTo({
-    top: document.querySelector('.hero').offsetHeight,
-    behavior: 'smooth',
+    top: document.querySelector(".hero").offsetHeight,
+    behavior: "smooth",
   });
 }
 
 function exchangeLabel(type) {
-  if (type === 'free') return 'Nichts – ehrliches Feedback reicht';
-  if (type === 'beer') return 'Eigenes Bier im Austausch';
-  return 'Tausch nach Absprache';
+  if (type === "free") return "Nichts – ehrliches Feedback reicht";
+  if (type === "beer") return "Eigenes Bier im Austausch";
+  return "Tausch nach Absprache";
 }
 
 function locationLabel(item) {
   const location = item.location || {};
-  return [location.postalCode, location.city].filter(Boolean).join(' ');
+  return [location.postalCode, location.city].filter(Boolean).join(" ");
 }
 
 function tags(item) {
   return `<div class="meta">
     <span class="tag">${esc(item.style)}</span>
-    ${item.abv ? `<span class="tag">${esc(item.abv)} %</span>` : ''}
-    ${item.originalGravity ? `<span class="tag">${esc(item.originalGravity)}</span>` : ''}
-    <span class="tag">${esc(locationLabel(item) || 'Ort offen')}</span>
+    ${item.abv ? `<span class="tag">${esc(item.abv)} %</span>` : ""}
+    ${item.originalGravity ? `<span class="tag">${esc(item.originalGravity)}</span>` : ""}
+    <span class="tag">${esc(locationLabel(item) || "Ort offen")}</span>
     <span class="tag">${item.bottles} Fl.</span>
   </div>`;
 }
 
 function offerFacts(item) {
   return `<div class="offer-facts">
-    <div><span>Abholung</span><b>${item.pickupAvailable ? esc(locationLabel(item)) : 'nein'}</b></div>
-    <div><span>Versand</span><b>${item.shippingAvailable ? money(item.shippingCost) : 'nein'}</b></div>
-    <div><span>Erwartet</span><b>${esc(exchangeLabel(item.exchangeType))}</b>${item.exchangeWanted ? `<small>${esc(item.exchangeWanted)}</small>` : ''}</div>
+    <div><span>Abholung</span><b>${item.pickupAvailable ? esc(locationLabel(item)) : "nein"}</b></div>
+    <div><span>Versand</span><b>${item.shippingAvailable ? money(item.shippingCost) : "nein"}</b></div>
+    <div><span>Erwartet</span><b>${esc(exchangeLabel(item.exchangeType))}</b>${item.exchangeWanted ? `<small>${esc(item.exchangeWanted)}</small>` : ""}</div>
   </div>`;
 }
 
 function imageUrl(item, ref) {
   return new URL(
-    'beers/' +
+    "beers/" +
       encodeURIComponent(item.id) +
-      '/images/' +
+      "/images/" +
       encodeURIComponent(ref),
     API_BASE,
   ).href;
@@ -149,9 +149,9 @@ function beerPhotos(item, single = false) {
             (ref) =>
               `<img loading="lazy" src="${esc(imageUrl(item, ref))}" alt="Foto von ${esc(item.name)}">`,
           )
-          .join('') +
-        '</div>'
-    : '';
+          .join("") +
+        "</div>"
+    : "";
 }
 function beerCard(item) {
   const own = item.ownerId === state.currentUserId;
@@ -159,22 +159,22 @@ function beerCard(item) {
     (q) =>
       q.beerId === item.id &&
       q.requesterId === state.currentUserId &&
-      !['declined', 'cancelled'].includes(q.status) &&
+      !["declined", "cancelled"].includes(q.status) &&
       !q.archivedAt,
   );
   const available = item.available && Number(item.bottles) > 0;
-  return `<article class="card ${available ? '' : 'unavailable'}">
-    ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}</small></div>` : ''}
-    <div class="kicker">${esc(item.owner?.name || '')} · ${item.hidden ? 'verborgen' : available ? 'verfügbar' : 'nicht verfügbar'}</div>
+  return `<article class="card ${available ? "" : "unavailable"}">
+    ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} Review${item.reviewCount === 1 ? "" : "s"}</small></div>` : ""}
+    <div class="kicker">${esc(item.owner?.name || "")} · ${item.hidden ? "verborgen" : available ? "verfügbar" : "nicht verfügbar"}</div>
     <h3>${esc(item.name)}</h3>
     ${beerPhotos(item, true)}
     ${tags(item)}
-    <p>${esc(item.description || 'Noch keine Beschreibung.')}</p>
+    <p>${esc(item.description || "Noch keine Beschreibung.")}</p>
     ${offerFacts(item)}
     <div class="actions">
-      <button class="btn secondary" data-detail="${item.id}">${own && state.view === 'mine' ? 'Bewertungen meiner Biere' : 'Ansehen'}</button>
-      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
-      ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Nicht verfügbar machen' : 'Verfügbar machen'}</button><button class="btn secondary" data-visibility="${item.id}" data-next="${!item.hidden}">${item.hidden ? 'Einblenden' : 'Verbergen'}</button><button class="btn secondary" data-delete-beer="${item.id}">Löschen</button>` : ''}
+      <button class="btn secondary" data-detail="${item.id}">${own && state.view === "mine" ? "Bewertungen meiner Biere" : "Ansehen"}</button>
+      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ""}
+      ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? "Nicht verfügbar machen" : "Verfügbar machen"}</button>${item.moderatedHidden ? '<span class="small">Durch Administration verborgen</span>' : `<button class="btn secondary" data-visibility="${item.id}" data-next="${!item.hidden}">${item.hidden ? "Einblenden" : "Verbergen"}</button>`}<button class="btn secondary" data-delete-beer="${item.id}">Löschen</button>` : ""}
     </div>
   </article>`;
 }
@@ -188,32 +188,32 @@ function renderMarket() {
     <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
     <p>${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
   </div>
-  <div class="grid">${beers.length ? beers.map(beerCard).join('') : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>
+  <div class="grid">${beers.length ? beers.map(beerCard).join("") : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>
   <nav class="pager" aria-label="Bierregal">
-  ${state.data.page > 1 ? '<button class="btn secondary" data-page="-1">Zurück</button>' : ''}
+  ${state.data.page > 1 ? '<button class="btn secondary" data-page="-1">Zurück</button>' : ""}
   Seite ${state.data.page}
-  ${state.data.hasNext ? '<button class="btn" data-page="1">Weiter</button>' : ''}</nav>`;
+  ${state.data.hasNext ? '<button class="btn" data-page="1">Weiter</button>' : ""}</nav>`;
 }
 
 function requestDescription(request) {
-  const handover = request.handover === 'shipping' ? 'Versand' : 'Abholung';
-  return `<div class="request-meta"><span>${handover}</span>${request.offer ? `<span>Angebot: ${esc(request.offer)}</span>` : ''}</div>`;
+  const handover = request.handover === "shipping" ? "Versand" : "Abholung";
+  return `<div class="request-meta"><span>${handover}</span>${request.offer ? `<span>Angebot: ${esc(request.offer)}</span>` : ""}</div>`;
 }
 
 function requestCategory(q) {
-  if (q.archivedAt) return q.completed ? 'reviewed' : 'archived';
-  if (q.completed) return 'reviewed';
-  if (['shipped', 'handed_over'].includes(q.status)) return 'open';
-  if (q.status === 'declined' || q.status === 'cancelled') return q.status;
-  return 'new';
+  if (q.archivedAt) return q.completed ? "reviewed" : "archived";
+  if (q.completed) return "reviewed";
+  if (["shipped", "handed_over"].includes(q.status)) return "open";
+  if (q.status === "declined" || q.status === "cancelled") return q.status;
+  return "new";
 }
 const requestLabels = {
-  new: 'Neu',
-  open: 'Offen',
-  reviewed: 'Bewertet',
-  declined: 'Abgelehnt',
-  cancelled: 'Zurückgezogen',
-  archived: 'Bier gelöscht',
+  new: "Neu",
+  open: "Offen",
+  reviewed: "Bewertet",
+  declined: "Abgelehnt",
+  cancelled: "Zurückgezogen",
+  archived: "Bier gelöscht",
 };
 function requestLabel(q) {
   return requestLabels[requestCategory(q)];
@@ -221,49 +221,49 @@ function requestLabel(q) {
 function dateLabel(value) {
   const d = new Date(value);
   return value && !Number.isNaN(d.getTime())
-    ? d.toLocaleDateString('de-DE')
-    : '';
+    ? d.toLocaleDateString("de-DE")
+    : "";
 }
 function requestProgress(q) {
-  const fulfilled = ['shipped', 'handed_over'].includes(q.status);
-  const event = q.status === 'shipped' ? 'verschickt' : 'übergeben';
+  const fulfilled = ["shipped", "handed_over"].includes(q.status);
+  const event = q.status === "shipped" ? "verschickt" : "übergeben";
   const actions = {
-    pending: 'Anfrage gestellt',
-    accepted: 'Angenommen',
-    declined: 'Abgelehnt',
-    cancelled: 'Zurückgezogen',
-    shipped: 'Verschickt',
-    handed_over: 'Übergeben',
-    undone: 'Versand/Übergabe korrigiert',
-    reviewed: 'Bewertet',
-    review_removed: 'Bewertung gelöscht',
-    pickup_reply: 'Abholinformation aktualisiert',
-    archived: 'Bier gelöscht',
+    pending: "Anfrage gestellt",
+    accepted: "Angenommen",
+    declined: "Abgelehnt",
+    cancelled: "Zurückgezogen",
+    shipped: "Verschickt",
+    handed_over: "Übergeben",
+    undone: "Versand/Übergabe korrigiert",
+    reviewed: "Bewertet",
+    review_removed: "Bewertung gelöscht",
+    pickup_reply: "Abholinformation aktualisiert",
+    archived: "Bier gelöscht",
   };
-  return `<div class="request-progress"><span class="status request-${requestCategory(q)}">${esc(requestLabel(q))}</span>${fulfilled ? `<div class="small">Das Bier wurde ${q.fulfilledAt ? 'am ' + esc(dateLabel(q.fulfilledAt)) + ' ' : ''}${event}.</div>` : ''}${q.archivedAt ? '<div class="small">Bier gelöscht · Vorgang archiviert.</div>' : ''}${q.status === 'declined' && q.declineMessage ? `<p class="small">${esc(q.declineMessage)}</p>` : ''}
-    <details class="request-history"><summary>Verlauf</summary><ul>${(q.history || []).map((h) => `<li>${esc(dateLabel(h.at))} · ${esc(actions[h.status] || h.status)}</li>`).join('')}</ul></details></div>`;
+  return `<div class="request-progress"><span class="status request-${requestCategory(q)}">${esc(requestLabel(q))}</span>${fulfilled ? `<div class="small">Das Bier wurde ${q.fulfilledAt ? "am " + esc(dateLabel(q.fulfilledAt)) + " " : ""}${event}.</div>` : ""}${q.archivedAt ? '<div class="small">Bier gelöscht · Vorgang archiviert.</div>' : ""}${q.status === "declined" && q.declineMessage ? `<p class="small">${esc(q.declineMessage)}</p>` : ""}
+    <details class="request-history"><summary>Verlauf</summary><ul>${(q.history || []).map((h) => `<li>${esc(dateLabel(h.at))} · ${esc(actions[h.status] || h.status)}</li>`).join("")}</ul></details></div>`;
 }
 function requestContacts(q) {
   const a = q.shippingAddress;
-  if (q.handover === 'shipping')
+  if (q.handover === "shipping")
     return a
       ? `<details class="request-contact"><summary>Versandadresse</summary><div>${esc(a.name)}<br>${esc(a.street)}<br>${esc(a.postalCode)} ${esc(a.city)}<br>${esc(a.country)}</div></details>`
       : '<div class="small">Keine Versandadresse hinterlegt (Altanfrage).</div>';
-  return `<details class="request-contact"><summary>Abholinformationen</summary><p><strong>Anfrage:</strong> ${esc(q.pickupNote || 'Wann und wo kann ich das Bier abholen?')}</p>${q.pickupReply ? `<p><strong>Antwort:</strong> ${esc(q.pickupReply)}</p>` : ''}</details>`;
+  return `<details class="request-contact"><summary>Abholinformationen</summary><p><strong>Anfrage:</strong> ${esc(q.pickupNote || "Wann und wo kann ich das Bier abholen?")}</p>${q.pickupReply ? `<p><strong>Antwort:</strong> ${esc(q.pickupReply)}</p>` : ""}</details>`;
 }
 function reviewLink(q) {
   return !q.archivedAt && q.completed && q.reviewId
     ? `<button class="btn secondary" data-detail="${esc(q.beerId)}" data-focus-review="${esc(q.reviewId)}">Bier und Bewertung ansehen</button>`
-    : '';
+    : "";
 }
 function requestActions(q) {
   if (q.archivedAt || q.completed) return reviewLink(q);
-  if (['shipped', 'handed_over'].includes(q.status))
+  if (["shipped", "handed_over"].includes(q.status))
     return `<button class="btn secondary" data-status="${esc(q.id)}" data-value="undo">Bestätigung korrigieren</button>`;
-  if (!['pending', 'accepted'].includes(q.status)) return '';
-  const shipping = q.handover === 'shipping';
+  if (!["pending", "accepted"].includes(q.status)) return "";
+  const shipping = q.handover === "shipping";
   const item = beer(q.beerId);
-  return `${!item?.hidden && Number(item?.bottles) > 0 ? `<button class="btn acid" data-status="${esc(q.id)}" data-value="${shipping ? 'shipped' : 'handed_over'}">${shipping ? 'Bier verschickt' : 'Bier übergeben'}</button>` : ''}${!shipping ? `<button class="btn secondary" data-pickup-reply="${esc(q.id)}">Abholinformation ${q.pickupReply ? 'bearbeiten' : 'senden'}</button>` : ''}<button class="btn secondary" data-decline-request="${esc(q.id)}">Ablehnen</button>`;
+  return `${!item?.hidden && Number(item?.bottles) > 0 ? `<button class="btn acid" data-status="${esc(q.id)}" data-value="${shipping ? "shipped" : "handed_over"}">${shipping ? "Bier verschickt" : "Bier übergeben"}</button>` : ""}${!shipping ? `<button class="btn secondary" data-pickup-reply="${esc(q.id)}">Abholinformation ${q.pickupReply ? "bearbeiten" : "senden"}</button>` : ""}<button class="btn secondary" data-decline-request="${esc(q.id)}">Ablehnen</button>`;
 }
 function requestFilter(rows, tab) {
   const chosen = state.requestFilters[tab];
@@ -272,33 +272,33 @@ function requestFilter(rows, tab) {
   )
     .map(
       ([key, label]) =>
-        `<option value="${key}" ${chosen === key ? 'selected' : ''}>${label} (${rows.filter((q) => requestCategory(q) === key).length})</option>`,
+        `<option value="${key}" ${chosen === key ? "selected" : ""}>${label} (${rows.filter((q) => requestCategory(q) === key).length})</option>`,
     )
-    .join('')}</select></label>`;
+    .join("")}</select></label>`;
 }
 function filterRequests(rows, tab) {
   return rows.filter(
     (q) =>
-      state.requestFilters[tab] === 'all' ||
+      state.requestFilters[tab] === "all" ||
       requestCategory(q) === state.requestFilters[tab],
   );
 }
 function openPickupReply(id) {
   const q = state.data.requests.find((x) => x.id === id);
-  dialog.innerHTML = `<div class="dialog-inner"><h2>Abholinformation</h2><form id="pickupReplyForm"><label>Wann und wo kann das Bier abgeholt werden?<textarea name="message" maxlength="2000" required>${esc(q.pickupReply || '')}</textarea></label><div class="actions"><button class="btn acid">Speichern und benachrichtigen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+  dialog.innerHTML = `<div class="dialog-inner"><h2>Abholinformation</h2><form id="pickupReplyForm"><label>Wann und wo kann das Bier abgeholt werden?<textarea name="message" maxlength="2000" required>${esc(q.pickupReply || "")}</textarea></label><div class="actions"><button class="btn acid">Speichern und benachrichtigen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
   dialog.showModal();
-  onSubmit(document.querySelector('#pickupReplyForm'), async (event) => {
-    const message = new FormData(event.currentTarget).get('message');
-    const result = await api('requests/' + id, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'pickup_reply', message }),
+  onSubmit(document.querySelector("#pickupReplyForm"), async (event) => {
+    const message = new FormData(event.currentTarget).get("message");
+    const result = await api("requests/" + id, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "pickup_reply", message }),
     });
     dialog.close();
     await load();
     flash(
       result.notified
-        ? 'Abholinformation gespeichert und Anfrager benachrichtigt.'
-        : 'Abholinformation gespeichert. E-Mail fehlgeschlagen.',
+        ? "Abholinformation gespeichert und Anfrager benachrichtigt."
+        : "Abholinformation gespeichert. E-Mail fehlgeschlagen.",
     );
   });
 }
@@ -315,61 +315,67 @@ function renderMine() {
     (q) => q.requesterId === state.currentUserId,
   );
   const tabs = {
-    beers: 'Meine Biere',
-    reviews: 'Meine Bewertungen',
+    beers: "Meine Biere",
+    reviews: "Meine Bewertungen",
     requests:
-      'Meine Anfragen' +
-      (outgoing.filter((q) => requestCategory(q) === 'open').length
-        ? ' (' +
-          outgoing.filter((q) => requestCategory(q) === 'open').length +
-          ')'
-        : ''),
+      "Meine Anfragen" +
+      (outgoing.filter((q) => requestCategory(q) === "open").length
+        ? " (" +
+          outgoing.filter((q) => requestCategory(q) === "open").length +
+          ")"
+        : ""),
     incoming:
-      'Anfragen an mich' +
-      (incoming.filter((q) => requestCategory(q) === 'new').length
-        ? ' (' +
-          incoming.filter((q) => requestCategory(q) === 'new').length +
-          ')'
-        : ''),
-    profile: 'Meine Daten',
+      "Anfragen an mich" +
+      (incoming.filter((q) => requestCategory(q) === "new").length
+        ? " (" +
+          incoming.filter((q) => requestCategory(q) === "new").length +
+          ")"
+        : ""),
+    profile: "Meine Daten",
+    ...(state.data.admin ? { admin: "Administration" } : {}),
   };
+  if (state.workbenchTab === "admin" && !state.data.admin)
+    state.workbenchTab = "beers";
   const empty = (text) => `<div class="empty">${text}</div>`;
-  let content = '';
+  let content = "";
   switch (state.workbenchTab) {
-    case 'reviews':
+    case "admin":
+      content = '<section id="admin-area"></section>';
+      break;
+    case "reviews":
       content =
         state.data.reviews
           .map(
             (r) =>
               `<div class="panel"><h3>${esc(beer(r.beerId)?.name)}</h3><button class="btn secondary" data-detail="${r.beerId}">Bier ansehen</button>${reviewHtml({ ...r, reviewer: user(state.currentUserId) })}</div>`,
           )
-          .join('') || empty('Noch keine Bewertungen.');
+          .join("") || empty("Noch keine Bewertungen.");
       break;
-    case 'requests':
+    case "requests":
       content =
-        requestFilter(outgoing, 'requests') +
-        (filterRequests(outgoing, 'requests')
+        requestFilter(outgoing, "requests") +
+        (filterRequests(outgoing, "requests")
           .map(
             (q) =>
-              `<div class="request"><div><b>${esc(beer(q.beerId)?.name || q.beerName || 'Gelöschtes Bier')}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId || q.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div>${requestContacts(q)}${requestProgress(q)}</div><div class="actions">${q.archivedAt ? '' : q.completed ? reviewLink(q) : `<button class="btn secondary" data-detail="${esc(q.beerId)}">Bier ansehen</button>`}${!q.archivedAt && ['accepted', 'shipped', 'handed_over'].includes(q.status) ? `<button class="btn acid" data-review="${esc(q.id)}">${q.completed ? 'Bewertung bearbeiten' : 'Bewertung schreiben'}</button>` : ''}${!q.archivedAt && !q.completed && ['pending', 'accepted'].includes(q.status) ? `<button class="btn secondary" data-status="${esc(q.id)}" data-value="cancelled">Anfrage zurückziehen</button>` : ''}</div></div>`,
+              `<div class="request"><div><b>${esc(beer(q.beerId)?.name || q.beerName || "Gelöschtes Bier")}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId || q.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div>${requestContacts(q)}${requestProgress(q)}</div><div class="actions">${q.archivedAt ? "" : q.completed ? reviewLink(q) : `<button class="btn secondary" data-detail="${esc(q.beerId)}">Bier ansehen</button>`}${!q.archivedAt && ["accepted", "shipped", "handed_over"].includes(q.status) ? `<button class="btn acid" data-review="${esc(q.id)}">${q.completed ? "Bewertung bearbeiten" : "Bewertung schreiben"}</button>` : ""}${!q.archivedAt && !q.completed && ["pending", "accepted"].includes(q.status) ? `<button class="btn secondary" data-status="${esc(q.id)}" data-value="cancelled">Anfrage zurückziehen</button>` : ""}</div></div>`,
           )
-          .join('') || empty('Keine Anfragen in dieser Auswahl.'));
+          .join("") || empty("Keine Anfragen in dieser Auswahl."));
       break;
-    case 'incoming':
+    case "incoming":
       content =
-        requestFilter(incoming, 'incoming') +
-        (filterRequests(incoming, 'incoming')
+        requestFilter(incoming, "incoming") +
+        (filterRequests(incoming, "incoming")
           .map(
             (q) =>
-              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name || q.beerName || 'Gelöschtes Bier')}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || 'Keine Nachricht.')}</div>${requestContacts(q)}${requestProgress(q)}</div><div class="actions">${requestActions(q)}</div></div>`,
+              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name || q.beerName || "Gelöschtes Bier")}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || "Keine Nachricht.")}</div>${requestContacts(q)}${requestProgress(q)}</div><div class="actions">${requestActions(q)}</div></div>`,
           )
-          .join('') || empty('Keine Anfragen in dieser Auswahl.'));
+          .join("") || empty("Keine Anfragen in dieser Auswahl."));
       break;
-    case 'profile':
-      content = `<div class="panel"><label>E-Mail-Adresse<input readonly type="email" value="${esc(state.data.myEmail || '')}"></label></div>`;
+    case "profile":
+      content = `<div class="panel"><label>E-Mail-Adresse<input readonly type="email" value="${esc(state.data.myEmail || "")}"></label></div>`;
       break;
     default:
-      content = `<div class="grid">${mine.map(beerCard).join('') || empty('Du hast noch kein Bier eingestellt.')}</div>`;
+      content = `<div class="grid">${mine.map(beerCard).join("") || empty("Du hast noch kein Bier eingestellt.")}</div>`;
   }
   app.innerHTML = `<div class="view-head"><h2>Werkbank</h2></div><nav class="workbench-tabs" aria-label="Werkbank">${Object.entries(
     tabs,
@@ -378,40 +384,41 @@ function renderMine() {
       ([key, label]) =>
         `<button class="btn secondary" aria-pressed="${state.workbenchTab === key}" data-workbench="${key}">${label}</button>`,
     )
-    .join('')}</nav>${content}`;
+    .join("")}</nav>${content}`;
+  if (state.workbenchTab === "admin") mountAdmin();
 }
 
 function openDeclineRequest(id) {
   dialog.innerHTML = `<div class="dialog-inner"><h2>Anfrage ablehnen</h2><p>Die anfragende Person erhält eine E-Mail. Ohne eigene Nachricht lautet sie: Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.</p><form id="declineRequestForm"><label>Nachricht (optional)<textarea name="message" maxlength="2000"></textarea></label><div class="actions"><button class="btn acid">Anfrage ablehnen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
   dialog.showModal();
-  onSubmit(document.querySelector('#declineRequestForm'), async (event) => {
-    const message = new FormData(event.currentTarget).get('message');
-    const result = await api('requests/' + id, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'declined', message }),
+  onSubmit(document.querySelector("#declineRequestForm"), async (event) => {
+    const message = new FormData(event.currentTarget).get("message");
+    const result = await api("requests/" + id, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "declined", message }),
     });
     dialog.close();
     await load();
     flash(
       result.notified
-        ? 'Anfrage abgelehnt und Nachricht versendet.'
-        : 'Anfrage abgelehnt. Die E-Mail konnte nicht versendet werden.',
+        ? "Anfrage abgelehnt und Nachricht versendet."
+        : "Anfrage abgelehnt. Die E-Mail konnte nicht versendet werden.",
     );
   });
 }
 
 function photoField(edit, i) {
   const ref = edit?.images?.[i - 1];
-  return `<div class="photo-field"><label>Bild ${i}<input type="file" name="imageFile${i}" accept="image/jpeg,image/png,image/webp"></label>${ref ? `<img src="${esc(imageUrl(edit, ref))}" alt="Aktuelles Bild ${i}"><label><input type="checkbox" name="removeImage${i}"> Bild entfernen</label>` : ''}</div>`;
+  return `<div class="photo-field"><label>Bild ${i}<input type="file" name="imageFile${i}" accept="image/jpeg,image/png,image/webp"></label>${ref ? `<img src="${esc(imageUrl(edit, ref))}" alt="Aktuelles Bild ${i}"><label><input type="checkbox" name="removeImage${i}"> Bild entfernen</label>` : ""}</div>`;
 }
 function fileData(file) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
-    throw Error('Nur JPEG, PNG und WebP sind erlaubt.');
-  if (file.size > 5 * 1024 * 1024) throw Error('Maximal 5 MB je Bild.');
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    throw Error("Nur JPEG, PNG und WebP sind erlaubt.");
+  if (file.size > 5 * 1024 * 1024) throw Error("Maximal 5 MB je Bild.");
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(Error('Bild konnte nicht gelesen werden.'));
+    reader.onerror = () => reject(Error("Bild konnte nicht gelesen werden."));
     reader.readAsDataURL(file);
   });
 }
@@ -435,8 +442,8 @@ function renderNew(edit) {
     <p class="small">Optional. Gleiche Rezeptreihe verbindet deine Sude. Das Stilziel ist für dich und berechtigte SeaSpider-Nutzer sichtbar.</p>
     <div class="three-col">
       <label>Braudatum<input type="date" name="brewDate"></label>
-      <label>PLZ<input name="postalCode" required inputmode="numeric" value="${esc(currentUser.postalCode || '')}" placeholder="80803"></label>
-      <label>Ort<input name="city" required value="${esc(currentUser.city || '')}" placeholder="München"></label>
+      <label>PLZ<input name="postalCode" required inputmode="numeric" value="${esc(currentUser.postalCode || "")}" placeholder="80803"></label>
+      <label>Ort<input name="city" required value="${esc(currentUser.city || "")}" placeholder="München"></label>
     </div>
     <div class="two-col">
       <label>Alkohol %<input name="abv" inputmode="decimal" placeholder="6.0"></label>
@@ -471,31 +478,31 @@ function renderNew(edit) {
     <button class="btn acid">Bier einstellen</button>
   </form>`;
 
-  const shippingToggle = document.querySelector('#shippingAvailable');
-  const shippingCost = document.querySelector('#shippingCost');
-  const shippingCostLabel = document.querySelector('#shippingCostLabel');
+  const shippingToggle = document.querySelector("#shippingAvailable");
+  const shippingCost = document.querySelector("#shippingCost");
+  const shippingCostLabel = document.querySelector("#shippingCostLabel");
   const syncShipping = () => {
     shippingCost.disabled = !shippingToggle.checked;
     shippingCost.required = shippingToggle.checked;
-    shippingCostLabel.classList.toggle('muted-field', !shippingToggle.checked);
+    shippingCostLabel.classList.toggle("muted-field", !shippingToggle.checked);
   };
-  shippingToggle.addEventListener('change', syncShipping);
+  shippingToggle.addEventListener("change", syncShipping);
   if (edit) {
-    const form = document.querySelector('#beerForm');
+    const form = document.querySelector("#beerForm");
     for (const [key, value] of Object.entries({ ...edit, ...edit.location })) {
       const input = form.elements.namedItem(key);
       if (!input) continue;
-      if (input.type === 'checkbox') input.checked = !!value;
-      else input.value = value ?? '';
+      if (input.type === "checkbox") input.checked = !!value;
+      else input.value = value ?? "";
     }
     form.dataset.id = edit.id;
     form.dataset.stockVersion = String(edit.stockVersion ?? 0);
-    form.querySelector('button').textContent = 'Änderungen speichern';
-    app.querySelector('h2').textContent = 'Bier bearbeiten';
+    form.querySelector("button").textContent = "Änderungen speichern";
+    app.querySelector("h2").textContent = "Bier bearbeiten";
   }
   syncShipping();
 
-  onSubmit(document.querySelector('#beerForm'), submitBeer);
+  onSubmit(document.querySelector("#beerForm"), submitBeer);
 }
 
 async function submitBeer(event) {
@@ -505,39 +512,39 @@ async function submitBeer(event) {
   const stockVersion = Number(event.currentTarget.dataset.stockVersion);
   const images = {};
   for (let i = 1; i <= 2; i++) {
-    const file = fd.get('imageFile' + i);
-    if (file?.size) images['image' + i] = await fileData(file);
-    else if (fd.has('removeImage' + i)) images['image' + i] = null;
+    const file = fd.get("imageFile" + i);
+    if (file?.size) images["image" + i] = await fileData(file);
+    else if (fd.has("removeImage" + i)) images["image" + i] = null;
   }
-  await api(id ? 'beers/' + id : 'beers', {
-    method: id ? 'PATCH' : 'POST',
+  await api(id ? "beers/" + id : "beers", {
+    method: id ? "PATCH" : "POST",
     body: JSON.stringify({
       ...images,
-      name: fd.get('name'),
-      style: fd.get('style'),
-      recipeKey: fd.get('recipeKey'),
-      styleTarget: fd.get('styleTarget'),
-      brewDate: fd.get('brewDate'),
-      postalCode: fd.get('postalCode'),
-      city: fd.get('city'),
-      abv: fd.get('abv'),
-      originalGravity: fd.get('originalGravity'),
-      description: fd.get('description'),
-      bottles: fd.get('bottles'),
+      name: fd.get("name"),
+      style: fd.get("style"),
+      recipeKey: fd.get("recipeKey"),
+      styleTarget: fd.get("styleTarget"),
+      brewDate: fd.get("brewDate"),
+      postalCode: fd.get("postalCode"),
+      city: fd.get("city"),
+      abv: fd.get("abv"),
+      originalGravity: fd.get("originalGravity"),
+      description: fd.get("description"),
+      bottles: fd.get("bottles"),
       ...(id ? { stockVersion } : {}),
-      pickupAvailable: fd.has('pickupAvailable'),
-      shippingAvailable: fd.has('shippingAvailable'),
-      shippingCost: fd.get('shippingCost'),
-      exchangeType: fd.get('exchangeType'),
-      exchangeWanted: fd.get('exchangeWanted'),
-      available: fd.has('available'),
+      pickupAvailable: fd.has("pickupAvailable"),
+      shippingAvailable: fd.has("shippingAvailable"),
+      shippingCost: fd.get("shippingCost"),
+      exchangeType: fd.get("exchangeType"),
+      exchangeWanted: fd.get("exchangeWanted"),
+      available: fd.has("available"),
     }),
   });
 
-  flash('Bier gespeichert.');
-  state.workbenchTab = 'beers';
+  flash("Bier gespeichert.");
+  state.workbenchTab = "beers";
   await load();
-  setView('mine');
+  setView("mine");
 }
 
 function openRequest(beerId) {
@@ -545,11 +552,11 @@ function openRequest(beerId) {
   const handoverOptions = [
     item.pickupAvailable
       ? `<option value="pickup">Abholung in ${esc(locationLabel(item))}</option>`
-      : '',
+      : "",
     item.shippingAvailable
       ? `<option value="shipping">Versand · ${money(item.shippingCost)}</option>`
-      : '',
-  ].join('');
+      : "",
+  ].join("");
 
   dialog.innerHTML = `<div class="dialog-inner">
     <div class="kicker">Will ich probieren</div>
@@ -572,51 +579,51 @@ function openRequest(beerId) {
   </div>`;
   dialog.showModal();
 
-  const form = document.querySelector('#requestForm');
+  const form = document.querySelector("#requestForm");
   const syncContact = () => {
-    const shipping = form.elements.handover.value === 'shipping';
-    const ship = form.querySelector('#shipping-contact'),
-      pickup = form.querySelector('#pickup-contact');
+    const shipping = form.elements.handover.value === "shipping";
+    const ship = form.querySelector("#shipping-contact"),
+      pickup = form.querySelector("#pickup-contact");
     ship.hidden = !shipping;
     ship.disabled = !shipping;
     pickup.hidden = shipping;
     pickup.disabled = shipping;
     ship
-      .querySelectorAll('input')
+      .querySelectorAll("input")
       .forEach((input) => (input.required = shipping));
   };
-  form.elements.handover.addEventListener('change', syncContact);
+  form.elements.handover.addEventListener("change", syncContact);
   syncContact();
   onSubmit(form, async (event) => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
-    const result = await api('/api/requests', {
-      method: 'POST',
+    const result = await api("/api/requests", {
+      method: "POST",
       body: JSON.stringify({
         beerId,
 
-        handover: fd.get('handover'),
+        handover: fd.get("handover"),
         ...Object.fromEntries(
           [
-            'shippingName',
-            'shippingStreet',
-            'shippingPostalCode',
-            'shippingCity',
-            'shippingCountry',
-            'pickupNote',
+            "shippingName",
+            "shippingStreet",
+            "shippingPostalCode",
+            "shippingCity",
+            "shippingCountry",
+            "pickupNote",
           ]
             .filter((key) => fd.has(key))
             .map((key) => [key, fd.get(key)]),
         ),
-        offer: fd.get('offer'),
-        message: fd.get('message'),
+        offer: fd.get("offer"),
+        message: fd.get("message"),
       }),
     });
     dialog.close();
     flash(
       result.notified
-        ? 'Anfrage gesendet.'
-        : 'Anfrage gespeichert. Die E-Mail konnte nicht versendet werden.',
+        ? "Anfrage gesendet."
+        : "Anfrage gespeichert. Die E-Mail konnte nicht versendet werden.",
     );
     await load();
   });
@@ -632,32 +639,32 @@ async function openDetail(beerId, focusReview) {
     <h2>${esc(item.name)}</h2>
     ${beerPhotos(item)}
     ${tags(item)}
-    <p>${esc(item.description || 'Noch keine Beschreibung.')}</p>
+    <p>${esc(item.description || "Noch keine Beschreibung.")}</p>
     ${offerFacts(item)}
-    <h3>${item.ratingsHidden ? (detail.reviews.length ? 'Deine Bewertung' : 'Bewertungen ausgeblendet') : item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}` : 'Noch keine Reviews'}</h3>
+    <h3>${item.ratingsHidden ? (detail.reviews.length ? "Deine Bewertung" : "Bewertungen ausgeblendet") : item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} Review${item.reviewCount === 1 ? "" : "s"}` : "Noch keine Reviews"}</h3>
     ${sensoryHtml(detail.sensory, detail.reviews, item.styleTarget)}
     ${historyHtml(detail.history)}
-    ${detail.reviews.length ? detail.reviews.map(reviewHtml).join('') : ''}
-    ${detail.reviewsHidden && !detail.reviews.length ? '<div class="empty">Bei einer offenen Verkostung bleiben fremde Bewertungen verborgen. Mit E-Mail siehst du bei fremden Bieren nur deine eigene Bewertung.</div>' : ''}
+    ${detail.reviews.length ? detail.reviews.map(reviewHtml).join("") : ""}
+    ${detail.reviewsHidden && !detail.reviews.length ? '<div class="empty">Bei einer offenen Verkostung bleiben fremde Bewertungen verborgen. Mit E-Mail siehst du bei fremden Bieren nur deine eigene Bewertung.</div>' : ""}
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div>
   </div>`;
   dialog.showModal();
   if (focusReview) {
-    const row = [...dialog.querySelectorAll('[data-review-id]')].find(
+    const row = [...dialog.querySelectorAll("[data-review-id]")].find(
       (el) => el.dataset.reviewId === focusReview,
     );
     if (row) {
       row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'start' });
+      row.scrollIntoView({ block: "start" });
     }
   }
 }
 
 function reviewHtml(review) {
   return `<div class="review" tabindex="-1" data-review-id="${esc(review.id)}">
-    ${review.reviewerId === state.currentUserId ? `<div class="actions"><button class="btn secondary" data-revise="${review.id}">Bearbeiten</button><button class="btn secondary" data-remove="${review.id}">Löschen</button></div>` : ''}
+    ${review.reviewerId === state.currentUserId ? `<div class="actions"><button class="btn secondary" data-revise="${review.id}">Bearbeiten</button><button class="btn secondary" data-remove="${review.id}">Löschen</button></div>` : ""}
     <div class="review-score">${review.total}/50</div>
-    <div class="small">${esc(review.reviewer?.name || 'Reviewer')}</div>
+    <div class="small">${esc(review.reviewer?.name || "Reviewer")}</div>
     <div class="breakdown">
       <div>Aussehen<b>${review.appearance}/5</b></div>
       <div>Aroma<b>${review.aroma}/10</b></div>
@@ -666,19 +673,19 @@ function reviewHtml(review) {
       <div>Gesamt<b>${review.overall}/10</b></div>
     </div>
     ${Object.entries({
-      appearance: 'Aussehen',
-      aroma: 'Aroma',
-      flavor: 'Geschmack',
-      mouthfeel: 'Mundgefühl',
+      appearance: "Aussehen",
+      aroma: "Aroma",
+      flavor: "Geschmack",
+      mouthfeel: "Mundgefühl",
     })
       .map(([key, title]) =>
         review.notes?.[key]
           ? `<p><b>${title}</b> ${esc(review.notes[key])}</p>`
-          : '',
+          : "",
       )
-      .join('')}
-    ${review.notes?.overall ? `<p>${esc(review.notes.overall)}</p>` : ''}
-    ${review.notes?.nextBatch ? `<div class="next-batch"><b>Beim nächsten Sud:</b><br>${esc(review.notes.nextBatch)}</div>` : ''}
+      .join("")}
+    ${review.notes?.overall ? `<p>${esc(review.notes.overall)}</p>` : ""}
+    ${review.notes?.nextBatch ? `<div class="next-batch"><b>Beim nächsten Sud:</b><br>${esc(review.notes.nextBatch)}</div>` : ""}
   </div>`;
 }
 
@@ -693,11 +700,11 @@ function openReview(requestId, edit) {
     <h2>${esc(item.name)}</h2>
     <p>Bewerte das Bier nach deinem eigenen Eindruck.</p>
     <form id="reviewForm">
-      ${field('appearance', 'Aussehen', 5)}
-      ${field('aroma', 'Aroma', 10)}
-      ${field('flavor', 'Geschmack', 20)}
-      ${field('mouthfeel', 'Mundgefühl', 5)}
-      ${field('overall', 'Gesamteindruck', 10)}
+      ${field("appearance", "Aussehen", 5)}
+      ${field("aroma", "Aroma", 10)}
+      ${field("flavor", "Geschmack", 20)}
+      ${field("mouthfeel", "Mundgefühl", 5)}
+      ${field("overall", "Gesamteindruck", 10)}
       <label>Aromen, durch Komma getrennt<input name="descriptors" placeholder="Pfirsich, Honig, Zitrus"></label>
       <label>Vermutete Bierfehler, durch Komma getrennt<input name="faults" placeholder="Optional"></label>
       <label>Was würdest du beim nächsten Sud ändern?<textarea name="nextBatch"></textarea></label>
@@ -707,42 +714,42 @@ function openReview(requestId, edit) {
   dialog.showModal();
 
   if (edit) {
-    const form = document.querySelector('#reviewForm');
+    const form = document.querySelector("#reviewForm");
     for (const input of form.elements)
       if (input.name)
-        input.value = input.name.startsWith('note_')
-          ? edit.notes?.[input.name.slice(5)] || ''
-          : (edit[input.name] ?? edit.notes?.[input.name] ?? '');
-    form.querySelector('.acid').textContent = 'Änderungen speichern';
+        input.value = input.name.startsWith("note_")
+          ? edit.notes?.[input.name.slice(5)] || ""
+          : (edit[input.name] ?? edit.notes?.[input.name] ?? "");
+    form.querySelector(".acid").textContent = "Änderungen speichern";
   }
-  onSubmit(document.querySelector('#reviewForm'), async (event) => {
+  onSubmit(document.querySelector("#reviewForm"), async (event) => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
     const payload = {
       requestId,
 
-      appearance: fd.get('appearance'),
-      aroma: fd.get('aroma'),
-      flavor: fd.get('flavor'),
-      mouthfeel: fd.get('mouthfeel'),
-      overall: fd.get('overall'),
+      appearance: fd.get("appearance"),
+      aroma: fd.get("aroma"),
+      flavor: fd.get("flavor"),
+      mouthfeel: fd.get("mouthfeel"),
+      overall: fd.get("overall"),
       notes: {
-        appearance: fd.get('note_appearance'),
-        aroma: fd.get('note_aroma'),
-        flavor: fd.get('note_flavor'),
-        mouthfeel: fd.get('note_mouthfeel'),
-        overall: fd.get('note_overall'),
-        descriptors: fd.get('descriptors'),
-        faults: fd.get('faults'),
-        nextBatch: fd.get('nextBatch'),
+        appearance: fd.get("note_appearance"),
+        aroma: fd.get("note_aroma"),
+        flavor: fd.get("note_flavor"),
+        mouthfeel: fd.get("note_mouthfeel"),
+        overall: fd.get("note_overall"),
+        descriptors: fd.get("descriptors"),
+        faults: fd.get("faults"),
+        nextBatch: fd.get("nextBatch"),
       },
     };
-    await api(edit ? 'reviews/' + edit.id : 'reviews', {
-      method: edit ? 'PATCH' : 'POST',
+    await api(edit ? "reviews/" + edit.id : "reviews", {
+      method: edit ? "PATCH" : "POST",
       body: JSON.stringify(payload),
     });
     dialog.close();
-    flash('Bewertung gespeichert.');
+    flash("Bewertung gespeichert.");
     await load();
     await openDetail(request.beerId);
   });
@@ -750,32 +757,32 @@ function openReview(requestId, edit) {
 
 function render() {
   if (!state.data) return;
-  if (state.view === 'market') renderMarket();
-  if (state.view === 'mine') renderMine();
-  if (state.view === 'new') renderNew();
+  if (state.view === "market") renderMarket();
+  if (state.view === "mine") renderMine();
+  if (state.view === "new") renderNew();
 }
 
-document.addEventListener('click', async (event) => {
-  const target = event.target.closest('button');
+document.addEventListener("click", async (event) => {
+  const target = event.target.closest("button");
   if (!target) return;
 
   try {
     const d = target.dataset;
-    if ('login' in d) {
+    if ("login" in d) {
       state.next = null;
       return loginBox();
     }
-    if ('sea' in d)
+    if ("sea" in d)
       return await seaLogin(state.currentUserId ? null : state.next);
-    if ('logout' in d) {
-      await api('auth/logout', { method: 'POST' });
+    if ("logout" in d) {
+      await api("auth/logout", { method: "POST" });
       location.reload();
       return;
     }
-    if ('dashboard' in d) return await showDashboard();
+    if ("dashboard" in d) return await showDashboard();
     if (
       !state.currentUserId &&
-      (d.request || d.view === 'new' || d.view === 'mine')
+      (d.request || d.view === "new" || d.view === "mine")
     ) {
       state.next = { request: d.request, view: d.view };
       return loginBox(() =>
@@ -789,31 +796,31 @@ document.addEventListener('click', async (event) => {
     if (d.declineRequest) return openDeclineRequest(d.declineRequest);
     if (d.pickupReply) return openPickupReply(d.pickupReply);
     if (d.visibility) {
-      const hidden = d.next === 'true';
-      await api('beers/' + d.visibility + '/visibility', {
-        method: 'PATCH',
+      const hidden = d.next === "true";
+      await api("beers/" + d.visibility + "/visibility", {
+        method: "PATCH",
         body: JSON.stringify({ hidden }),
       });
       await load();
       return flash(
         hidden
-          ? 'Bier und Bewertungen verborgen.'
-          : 'Bier und Bewertungen wieder sichtbar.',
+          ? "Bier und Bewertungen verborgen."
+          : "Bier und Bewertungen wieder sichtbar.",
       );
     }
     if (d.deleteBeer) {
       if (
         !confirm(
-          'Bier samt Bildern und Bewertungen endgültig löschen? Die Anfragen bleiben als Verlauf erhalten.',
+          "Bier samt Bildern und Bewertungen endgültig löschen? Die Anfragen bleiben als Verlauf erhalten.",
         )
       )
         return;
-      await api('beers/' + d.deleteBeer, { method: 'DELETE' });
+      await api("beers/" + d.deleteBeer, { method: "DELETE" });
       await load();
-      return flash('Bier gelöscht.');
+      return flash("Bier gelöscht.");
     }
     if (d.edit) {
-      state.view = 'new';
+      state.view = "new";
       renderNew(beer(d.edit));
       app.scrollIntoView();
       return;
@@ -825,17 +832,17 @@ document.addEventListener('click', async (event) => {
       return openReview(r.requestId, r);
     }
     if (d.remove) {
-      if (!confirm('Deine Bewertung endgültig löschen?')) return;
-      await api('reviews/' + d.remove, { method: 'DELETE' });
+      if (!confirm("Deine Bewertung endgültig löschen?")) return;
+      await api("reviews/" + d.remove, { method: "DELETE" });
       if (dialog.open) dialog.close();
       await load();
-      state.workbenchTab = 'reviews';
-      setView('mine');
+      state.workbenchTab = "reviews";
+      setView("mine");
       return;
     }
     if (target.dataset.page) {
       await load(state.data.page + Number(target.dataset.page));
-      return setView('market');
+      return setView("market");
     }
     if (target.dataset.view) return setView(target.dataset.view);
     if (target.dataset.close !== undefined) return dialog.close();
@@ -853,55 +860,55 @@ document.addEventListener('click', async (event) => {
 
     if (target.dataset.status) {
       if (
-        target.dataset.value === 'undo' &&
+        target.dataset.value === "undo" &&
         !confirm(
-          'Versand oder Übergabe zurücknehmen? Der Bestand wird gegebenenfalls korrigiert und der Anfrager informiert.',
+          "Versand oder Übergabe zurücknehmen? Der Bestand wird gegebenenfalls korrigiert und der Anfrager informiert.",
         )
       )
         return;
       if (
-        target.dataset.value === 'cancelled' &&
-        !confirm('Anfrage zurückziehen?')
+        target.dataset.value === "cancelled" &&
+        !confirm("Anfrage zurückziehen?")
       )
         return;
       const result = await api(`/api/requests/${target.dataset.status}`, {
-        method: 'PATCH',
+        method: "PATCH",
         body: JSON.stringify({ status: target.dataset.value }),
       });
       const label = {
-        shipped: 'Bier verschickt.',
-        handed_over: 'Bier übergeben.',
-        undo: 'Bestätigung korrigiert.',
-        cancelled: 'Anfrage zurückgezogen.',
+        shipped: "Bier verschickt.",
+        handed_over: "Bier übergeben.",
+        undo: "Bestätigung korrigiert.",
+        cancelled: "Anfrage zurückgezogen.",
       }[target.dataset.value];
       await load();
       return flash(
         label +
           (result.notified
-            ? ' Nachricht versendet.'
-            : ' Die E-Mail konnte nicht versendet werden.'),
+            ? " Nachricht versendet."
+            : " Die E-Mail konnte nicht versendet werden."),
       );
     }
 
     if (target.dataset.toggle) {
       await api(`/api/beers/${target.dataset.toggle}/availability`, {
-        method: 'PATCH',
-        body: JSON.stringify({ available: target.dataset.next === 'true' }),
+        method: "PATCH",
+        body: JSON.stringify({ available: target.dataset.next === "true" }),
       });
-      flash('Verfügbarkeit geändert.');
+      flash("Verfügbarkeit geändert.");
       return await load();
     }
   } catch (error) {
     if (dialog.open) {
-      const p = document.createElement('p');
-      p.role = 'alert';
+      const p = document.createElement("p");
+      p.role = "alert";
       p.textContent = error.message;
-      dialog.querySelector('.dialog-inner').prepend(p);
+      dialog.querySelector(".dialog-inner").prepend(p);
     } else flash(error.message);
   }
 });
 
-app.addEventListener('change', (event) => {
+app.addEventListener("change", (event) => {
   const tab = event.target.dataset.requestFilter;
   if (tab) {
     state.requestFilters[tab] = event.target.value;
@@ -909,7 +916,7 @@ app.addEventListener('change', (event) => {
   }
 });
 
-dialog.addEventListener('click', (event) => {
+dialog.addEventListener("click", (event) => {
   if (event.target === dialog) dialog.close();
 });
 

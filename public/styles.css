@@ -1060,3 +1060,18 @@ form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
 .status.request-reviewed { background:#d8e6d3; color:#254c25; }
 .status.request-declined,.status.request-cancelled,.status.request-archived { background:#e9e3dd; color:#5b5148; }
 #requestForm fieldset[hidden] { display:none; }
+
+/* Administration */
+.admin-table-wrap { overflow-x: auto; max-width: 100%; margin: 1rem 0; }
+.admin-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.admin-table th, .admin-table td { text-align: left; vertical-align: top; border-bottom: 1px solid currentColor; padding: .65rem; overflow-wrap: anywhere; min-width: 7rem; }
+.admin-table th { font-weight: 700; }
+.admin-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.admin-filters label { flex: 1 1 10rem; min-width: 0; }
+.admin-filters input, .admin-filters select { width: 100%; }
+.admin-pagination { align-items: center; justify-content: space-between; }
+.admin-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: .75rem; margin: 1rem 0; }
+.admin-metrics strong { font-size: 1.8rem; }
+#admin-area .panel { margin: 1rem 0; }
+#admin-area dt { font-weight: 600; }
+#admin-area dd { margin: 0 0 .75rem; }

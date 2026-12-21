@@ -1,8 +1,8 @@
-import { beers, users, requests, reviews, Beer } from './database';
-import { seaEnabled, seaRegistrationUrl, mailEnabled } from './config';
-import { Actor } from './auth';
-import { sensory } from './sensory';
-import { requestHistory } from './request-lifecycle';
+import { beers, users, requests, reviews, Beer } from "./database";
+import { seaEnabled, seaRegistrationUrl, mailEnabled } from "./config";
+import { Actor } from "./auth";
+import { sensory } from "./sensory";
+import { requestHistory } from "./request-lifecycle";
 
 export const clean = { projection: { _id: 0 } };
 export const publicBeer = { hidden: { $ne: true }, deleting: { $ne: true } };
@@ -24,7 +24,7 @@ export function catalog(actor: Actor) {
           .find({
             beerId: { $in: items.map((i) => i.id) },
             requesterId: viewer,
-            status: { $in: ['pending', 'accepted', 'shipped', 'handed_over'] },
+            status: { $in: ["pending", "accepted", "shipped", "handed_over"] },
           })
           .toArray()
       : [];
@@ -34,10 +34,10 @@ export function catalog(actor: Actor) {
         { $match: { beerId: { $in: items.map((x) => x.id) } } },
         {
           $group: {
-            _id: '$beerId',
+            _id: "$beerId",
             count: { $sum: 1 },
-            mean: { $avg: '$total' },
-            own: { $max: { $cond: [{ $eq: ['$reviewerId', viewer] }, 1, 0] } },
+            mean: { $avg: "$total" },
+            own: { $max: { $cond: [{ $eq: ["$reviewerId", viewer] }, 1, 0] } },
           },
         },
       ])
@@ -188,6 +188,7 @@ export function catalog(actor: Actor) {
       myEmail: ownProfile?.email || null,
       currentUserId: viewer,
       sea: actor.sea,
+      admin: actor.admin,
       seaEnabled,
       seaRegistrationUrl,
       mailEnabled,
@@ -211,8 +212,8 @@ export function catalog(actor: Actor) {
         const events =
           reviewId &&
           review?.createdAt &&
-          !history.some((e) => e.status === 'reviewed')
-            ? [...history, { status: 'reviewed', at: review.createdAt }]
+          !history.some((e) => e.status === "reviewed")
+            ? [...history, { status: "reviewed", at: review.createdAt }]
             : history;
         return {
           ...visible,
@@ -240,7 +241,7 @@ export function catalog(actor: Actor) {
     const totals = await reviews
       .aggregate<{ _id: string; avg: number; n: number }>([
         { $match: { beerId: { $in: series.map((b) => b.id) } } },
-        { $group: { _id: '$beerId', avg: { $avg: '$total' }, n: { $sum: 1 } } },
+        { $group: { _id: "$beerId", avg: { $avg: "$total" }, n: { $sum: 1 } } },
       ])
       .toArray();
     const byId = new Map(totals.map((a) => [a._id, a]));
