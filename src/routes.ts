@@ -10,12 +10,22 @@ export async function route(
   res: ServerResponse,
   url: URL,
 ) {
-  if (
-    req.method !== 'GET' &&
-    (req.headers['x-pmb'] !== '1' ||
-      (req.headers.origin && req.headers.origin !== base.origin))
-  )
-    throw new HttpError(403, 'Anfrage abgelehnt. PUBLIC_URL prüfen.');
+  if (req.method !== 'GET') {
+    if (req.headers['x-pmb'] !== '1') {
+      console.warn('request_rejected: missing_app_header');
+      throw new HttpError(
+        403,
+        'Bitte lade die Seite neu und wiederhole die Anfrage.',
+      );
+    }
+    if (req.headers.origin && req.headers.origin !== base.origin) {
+      console.warn('request_rejected: public_origin_mismatch');
+      throw new HttpError(
+        403,
+        'Diese Webadresse passt nicht zur Konfiguration der App. Bitte öffne die offizielle Adresse.',
+      );
+    }
+  }
   const who = await actor(req);
   if (url.pathname.startsWith('/api/auth/')) return auth(req, res, url, who);
   const { bootstrap, card, detail, dashboard } = catalog(who);

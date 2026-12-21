@@ -1,3 +1,4 @@
+import { MailGatewayError } from './mail-gateway';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes, randomInt, createHash, createHmac } from 'node:crypto';
 import nodemailer from 'nodemailer';
@@ -100,6 +101,12 @@ const sendMail =
         await transport.sendMail({ from: sender, ...message });
       }
     : null);
+function logMailFailure(event: string, error: unknown) {
+  console.error(
+    event,
+    error instanceof MailGatewayError ? error.reason : 'smtp_error',
+  );
+}
 export async function notify(id: string, message: string) {
   if (!sendMail) return;
   try {
@@ -110,8 +117,8 @@ export async function notify(id: string, message: string) {
         subject: 'Probier mein Bier · Werkbank',
         text: message + '\n' + base.href,
       });
-  } catch {
-    console.error('notification_failed');
+  } catch (error) {
+    logMailFailure('notification_failed', error);
   }
 }
 async function throttle(key: string, max: number, seconds: number) {
@@ -303,7 +310,8 @@ export async function auth(
           pin +
           '. Er gilt 10 Minuten. Gib ihn nur im anfordernden Browser ein.',
       });
-    } catch {
+    } catch (error) {
+      logMailFailure('pin_delivery_failed', error);
       await pins.deleteOne({ _id: hash(token) });
       throw new HttpError(
         503,

@@ -1,13 +1,13 @@
 {
   "name": "probier-mein-bier",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "description": "Probier mein Bier – kleines MVP für Biertausch und strukturiertes Homebrew-Feedback",
   "scripts": {
     "start": "node dist/server.js",
     "dev": "npm run build && node --watch dist/server.js",
     "build": "tsc",
-    "test": "npm run build && node --test test/unit.js test/integration.js test/routes.test.js",
+    "test": "npm run build && node --test test/unit.js test/integration.js test/routes.test.js test/mail-gateway.js test/gateway-login.js",
     "test:e2e": "npm run build && node --test test/browser.js",
     "test:unit": "npm run build && node --test test/unit.js",
     "typecheck": "tsc --noEmit",

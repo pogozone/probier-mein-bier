@@ -3,7 +3,7 @@ manifestVersion: "1"
 app:
   name: probier-mein-bier
   displayName: "Probier mein Bier"
-  version: "0.6.2"
+  version: "0.6.3"
 
 docker:
   dockerfile: Dockerfile
@@ -35,4 +35,17 @@ environment:
   MAIL_GATEWAY_TOKEN:
     source: MAIL_GATEWAY_TOKEN
     scope: global
+    required: false
+
+  SEASPIDER_ISSUER:
+    source: SEASPIDER_ISSUER
+    scope: global
+    required: false
+  SEASPIDER_CLIENT_ID:
+    source: SEASPIDER_CLIENT_ID
+    scope: instance
+    required: false
+  SEASPIDER_CLIENT_SECRET:
+    source: SEASPIDER_CLIENT_SECRET
+    scope: instance
     required: false

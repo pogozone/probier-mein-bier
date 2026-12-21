@@ -1,3 +1,8 @@
+export class MailGatewayError extends Error {
+  constructor(public readonly reason: string) {
+    super('mail_gateway_rejected');
+  }
+}
 type MailMessage = { to: string; subject: string; text: string };
 
 export function createGatewayClient(env: NodeJS.ProcessEnv) {
@@ -28,9 +33,18 @@ export function createGatewayClient(env: NodeJS.ProcessEnv) {
       body: JSON.stringify(message),
       redirect: 'error',
       signal: AbortSignal.timeout(20000),
+    }).catch(() => {
+      throw new MailGatewayError('unreachable');
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok || result?.ok !== true || result?.code !== 'accepted')
-      throw new Error('mail_gateway_rejected');
+    if (!response.ok || result?.ok !== true || result?.code !== 'accepted') {
+      const knownCodes = [
+        'gateway_not_configured',
+        'smtp_not_configured',
+        'smtp_delivery_failed',
+      ];
+      const detail = knownCodes.includes(result?.code) ? ':' + result.code : '';
+      throw new MailGatewayError('http_' + response.status + detail);
+    }
   };
 }

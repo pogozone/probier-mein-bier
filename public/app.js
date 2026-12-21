@@ -30,12 +30,12 @@ async function api(url, options = {}) {
   const endpoint = String(url).replace(/^\/api\/?/, '');
   const requestUrl = new URL(endpoint, API_BASE);
   const response = await fetch(requestUrl, {
+    ...options,
     headers: {
       'X-PMB': '1',
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
-    ...options,
   });
   const body = await response.json().catch(() => {
     throw Error(
