@@ -6,6 +6,7 @@ import { HttpError, send, serve } from './http';
 import { route } from './routes';
 import { initializeUploads } from './uploads';
 import { recoverDeletions } from './beer-lifecycle';
+import { recoverStockOperations, sendDueReminders } from './request-lifecycle';
 let ready = false,
   stopping = false;
 function log(event: string, error?: unknown) {
@@ -29,15 +30,43 @@ async function connect() {
         throw error;
       }
       await initialize();
+      await recoverStockOperations();
       await recoverDeletions();
       ready = true;
       log('database_ready');
+      if (process.env.NODE_ENV !== 'test' || process.env.TEST_REMINDERS === '1')
+        void remind();
     } catch (error) {
       log('database_init_failed', error);
       await new Promise((r) => setTimeout(r, 5000));
     }
   }
 }
+let reminding = false;
+async function remind() {
+  if (
+    !ready ||
+    stopping ||
+    reminding ||
+    (process.env.NODE_ENV === 'test' && process.env.TEST_REMINDERS !== '1')
+  )
+    return;
+  reminding = true;
+  try {
+    await sendDueReminders();
+  } catch (error) {
+    log('review_reminder_failed', error);
+  } finally {
+    reminding = false;
+  }
+}
+const reminderTimer = setInterval(
+  () => void remind(),
+  process.env.NODE_ENV === 'test' && process.env.TEST_REMINDERS === '1'
+    ? 100
+    : 3600000,
+);
+reminderTimer.unref();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost');
@@ -102,6 +131,7 @@ server.listen(config.port, () => {
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, () => {
     stopping = true;
+    clearInterval(reminderTimer);
     ready = false;
     server.close(async () => {
       await client.close();

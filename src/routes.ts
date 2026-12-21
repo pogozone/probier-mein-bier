@@ -7,6 +7,12 @@ import { beers, requests, reviews } from './database';
 import { catalog } from './catalog';
 import { withBeerLock, deleteBeer } from './beer-lifecycle';
 import { readImage } from './uploads';
+import {
+  changeFulfillment,
+  requestHistory,
+  fulfilledStatuses,
+  appendRequestEvent,
+} from './request-lifecycle';
 export async function route(
   req: IncomingMessage,
   res: ServerResponse,
@@ -57,6 +63,7 @@ export async function route(
           .deletedCount
       )
         throw new HttpError(404, 'Eigene Bewertung nicht gefunden.');
+      await appendRequestEvent(review.requestId, 'review_removed');
       return send(res, 200, { ok: true });
     });
   }
@@ -148,69 +155,129 @@ export async function route(
     const incoming = await requests.findOne({ id: requestMatch[1] });
     if (!incoming) throw new HttpError(404, 'Anfrage nicht gefunden.');
     return withBeerLock(incoming.beerId, async () => {
+      const current = await requests.findOne({
+        id: incoming.id,
+        archivedAt: { $exists: false },
+      });
       const beer = await beers.findOne({
         id: incoming.beerId,
-        ownerId: who.id,
         deleting: { $ne: true },
       });
-      if (!beer) throw new HttpError(404, 'Anfrage nicht gefunden.');
-      const current = await requests.findOne({ id: incoming.id });
-      if (
-        !current ||
-        !['pending', 'accepted'].includes(current.status) ||
-        (await reviews.findOne({ requestId: incoming.id }))
-      )
-        throw new HttpError(409, 'Die Anfrage wurde bereits bearbeitet.');
+      if (!current || !beer)
+        throw new HttpError(404, 'Anfrage nicht gefunden.');
       const status = body.status;
-      if (
-        status !== 'declined' &&
-        status !== 'shipped' &&
-        status !== 'handed_over'
-      )
-        throw new HttpError(400, 'Ungültiger Status.');
-      if (status !== 'declined' && beer.hidden)
-        throw new HttpError(409, 'Das Bier ist verborgen.');
-      if (
-        status !== 'declined' &&
-        status !== (current.handover === 'shipping' ? 'shipped' : 'handed_over')
-      )
+      const isCancel = status === 'cancelled';
+      if (isCancel ? current.requesterId !== who.id : beer.ownerId !== who.id)
+        throw new HttpError(404, 'Anfrage nicht gefunden.');
+      if (current.stockOperation)
         throw new HttpError(
           409,
-          'Die Aktion passt nicht zur vereinbarten Übergabeart.',
+          'Bestandsbuchung läuft noch. Bitte später erneut versuchen.',
         );
-      if (
-        body.message != null &&
-        (typeof body.message !== 'string' || body.message.length > 2000)
-      )
-        throw new HttpError(
-          400,
-          'Die Nachricht darf höchstens 2000 Zeichen enthalten.',
-        );
+      const completed = !!(await reviews.findOne({ requestId: current.id }));
+      const pending = ['pending', 'accepted'].includes(current.status);
       const now = new Date().toISOString();
-      const message =
-        status === 'declined'
-          ? String(body.message || '').trim() ||
-            'Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.'
-          : status === 'shipped'
-            ? `Dein angefragtes Bier „${beer.name}“ wurde verschickt.`
-            : `Dein angefragtes Bier „${beer.name}“ wurde übergeben.`;
-      const fields =
-        status === 'declined'
-          ? { status, active: false, declinedAt: now, declineMessage: message }
-          : { status, active: true, fulfilledAt: now };
-      const result = await requests.updateOne(
-        { id: current.id, status: current.status },
-        { $set: fields },
+      let message: string,
+        recipient = current.requesterId;
+      if (status === 'pickup_reply') {
+        if (!pending || current.handover === 'shipping')
+          throw new HttpError(409, 'Nur bei einer offenen Abholung möglich.');
+        if (
+          typeof body.message !== 'string' ||
+          !body.message.trim() ||
+          body.message.length > 2000
+        )
+          throw new HttpError(
+            400,
+            'Bitte eine Abholinformation (max. 2000 Zeichen) eingeben.',
+          );
+        await requests.updateOne(
+          { id: current.id },
+          {
+            $set: {
+              pickupReply: body.message.trim(),
+              history: [
+                ...requestHistory(current),
+                { status: 'pickup_reply', at: now },
+              ],
+            },
+          },
+        );
+        message =
+          'Es gibt neue Abholinformationen zu deinem angefragten Bier. Sie stehen in deiner Werkbank.';
+      } else {
+        if (completed)
+          throw new HttpError(409, 'Das Bier wurde bereits bewertet.');
+        if (status === 'undo') {
+          if (!fulfilledStatuses.includes(current.status))
+            throw new HttpError(
+              409,
+              'Nur unbewertete Übergaben oder Versendungen können korrigiert werden.',
+            );
+          await changeFulfillment(current, 'undo', now);
+          message = `Die Versand-/Übergabebestätigung für „${beer.name}“ wurde zurückgenommen.`;
+        } else {
+          if (!pending)
+            throw new HttpError(409, 'Die Anfrage wurde bereits bearbeitet.');
+          if (status === 'declined' || isCancel) {
+            if (
+              body.message != null &&
+              (typeof body.message !== 'string' || body.message.length > 2000)
+            )
+              throw new HttpError(
+                400,
+                'Die Nachricht darf höchstens 2000 Zeichen enthalten.',
+              );
+            message = isCancel
+              ? `Die Anfrage zu „${beer.name}“ wurde zurückgezogen.`
+              : String(body.message || '').trim() ||
+                'Es tut uns leid, aber das Bier steht nicht mehr zur Verfügung.';
+            if (isCancel) recipient = beer.ownerId;
+            await requests.updateOne(
+              { id: current.id, status: current.status },
+              {
+                $set: {
+                  status,
+                  active: false,
+                  ...(isCancel
+                    ? { cancelledAt: now }
+                    : { declinedAt: now, declineMessage: message }),
+                  history: [...requestHistory(current), { status, at: now }],
+                },
+              },
+            );
+          } else {
+            if (status !== 'shipped' && status !== 'handed_over')
+              throw new HttpError(400, 'Ungültiger Status.');
+            if (beer.hidden)
+              throw new HttpError(409, 'Das Bier ist verborgen.');
+            if (
+              status !==
+              (current.handover === 'shipping' ? 'shipped' : 'handed_over')
+            )
+              throw new HttpError(
+                409,
+                'Die Aktion passt nicht zur vereinbarten Übergabeart.',
+              );
+            if ((beer.bottles ?? 0) < 1)
+              throw new HttpError(
+                409,
+                'Keine Flasche mehr verfügbar. Bitte Bestand prüfen.',
+              );
+            await changeFulfillment(current, status, now);
+            message =
+              status === 'shipped'
+                ? `Dein angefragtes Bier „${beer.name}“ wurde verschickt.`
+                : `Dein angefragtes Bier „${beer.name}“ wurde übergeben.`;
+          }
+        }
+      }
+      const notified = await notify(recipient, message);
+      const updated = await requests.findOne(
+        { id: current.id },
+        { projection: { _id: 0, stockOperation: 0, reminderClaimUntil: 0 } },
       );
-      if (!result.matchedCount)
-        throw new HttpError(409, 'Anfrage wurde bereits bearbeitet.');
-      const notified = await notify(current.requesterId, message);
-      return send(res, 200, {
-        ...current,
-        ...fields,
-        _id: undefined,
-        notified,
-      });
+      return send(res, 200, { ...updated, notified });
     });
   }
 

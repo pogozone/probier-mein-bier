@@ -12,6 +12,7 @@ import {
   removeImage,
 } from './uploads';
 import { withBeerLock } from './beer-lifecycle';
+import { appendRequestEvent, terminalStatuses } from './request-lifecycle';
 function id(prefix: string) {
   return prefix + '_' + crypto.randomBytes(6).toString('hex');
 }
@@ -102,6 +103,27 @@ export async function createBeer(
     : null;
   if (edit && !previous)
     throw new HttpError(404, 'Eigenes Bier nicht gefunden.');
+  if (
+    previous &&
+    body.stockVersion != null &&
+    (typeof body.stockVersion !== 'number' ||
+      body.stockVersion !== (previous.stockVersion ?? 0))
+  )
+    throw new HttpError(
+      409,
+      'Der Flaschenbestand wurde inzwischen geändert. Bitte öffne das Bier erneut.',
+    );
+  if (
+    edit &&
+    (await requests.findOne({
+      beerId: edit,
+      stockOperation: { $exists: true },
+    }))
+  )
+    throw new HttpError(
+      409,
+      'Eine Bestandsbuchung ist noch nicht abgeschlossen. Bitte versuche es nach einem Neustart erneut.',
+    );
   // Two explicit slots: omitted keeps the old image, null removes it.
   if (
     Object.keys(body).some(
@@ -128,7 +150,12 @@ export async function createBeer(
         !(
           await beers.updateOne(
             { id: edit, ownerId: actor.id, deleting: { $ne: true } },
-            { $set: { ...fields, images } },
+            {
+              $set: { ...fields, images },
+              ...(previous?.bottles !== beer.bottles
+                ? { $inc: { stockVersion: 1 } }
+                : {}),
+            },
           )
         ).matchedCount
       )
@@ -163,7 +190,7 @@ export async function createInquiry(
       { projection: { _id: 0 } },
     );
     if (!beer) return send(res, 404, { error: 'Bier nicht gefunden.' });
-    if (!beer.available)
+    if (!beer.available || (beer.bottles ?? 0) < 1)
       return send(res, 409, {
         error: 'Dieses Bier ist derzeit nicht verfügbar.',
       });
@@ -172,6 +199,11 @@ export async function createInquiry(
         error: 'Das eigene Bier kannst du nicht anfragen.',
       });
 
+    if (
+      body.handover != null &&
+      !['shipping', 'pickup'].includes(String(body.handover))
+    )
+      throw new HttpError(400, 'Ungültige Übergabeart.');
     const handover = body.handover === 'shipping' ? 'shipping' : 'pickup';
     if (handover === 'shipping' && !beer.shippingAvailable)
       return send(res, 400, {
@@ -187,23 +219,56 @@ export async function createInquiry(
     const existing = await requests.findOne({
       beerId: body.beerId,
       requesterId: body.requesterId,
-      status: { $ne: 'declined' },
+      status: { $nin: terminalStatuses },
     });
     if (existing)
       return send(res, 409, {
         error: 'Du hast dieses Bier bereits angefragt.',
       });
 
+    function contact(key: string, max: number, required = false) {
+      const field = body[key];
+      if (field != null && typeof field !== 'string')
+        throw new HttpError(400, 'Ungültige Kontaktdaten.');
+      const value = String(field ?? '').trim();
+      if (value.length > max || (required && !value))
+        throw new HttpError(
+          400,
+          'Bitte die Versandadresse vollständig und die Kontaktdaten korrekt angeben.',
+        );
+      return value;
+    }
+    const contactDetails =
+      handover === 'shipping'
+        ? {
+            shippingAddress: {
+              name: contact('shippingName', 150, true),
+              street: contact('shippingStreet', 200, true),
+              postalCode: contact('shippingPostalCode', 30, true),
+              city: contact('shippingCity', 100, true),
+              country: contact('shippingCountry', 100, true),
+            },
+          }
+        : {
+            pickupNote:
+              contact('pickupNote', 2000) ||
+              'Wann und wo kann ich das Bier abholen?',
+          };
+    const createdAt = new Date().toISOString();
     const request = {
       id: id('req'),
       beerId: String(body.beerId),
       requesterId: String(body.requesterId),
+      ownerId: beer.ownerId,
+      beerName: beer.name,
+      ...contactDetails,
+      history: [{ status: 'pending', at: createdAt }],
       handover: handover as 'shipping' | 'pickup',
       offer: String(body.offer || '').trim(),
       message: String(body.message || '').trim(),
       status: 'pending',
       active: true,
-      createdAt: new Date().toISOString(),
+      createdAt,
     };
 
     await requests.insertOne({ ...request });
@@ -315,6 +380,7 @@ export async function createReview(
       return send(res, 200, { ok: true });
     }
     await reviews.insertOne({ ...review });
+    await appendRequestEvent(request.id, 'reviewed', review.createdAt);
     const beer = await beers.findOne({ id: request.beerId });
     if (beer)
       void notify(

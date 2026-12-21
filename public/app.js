@@ -3,6 +3,7 @@ const state = {
   view: 'market',
   workbenchTab: 'beers',
   currentUserId: '',
+  requestFilters: { incoming: 'all', requests: 'all' },
 };
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -158,11 +159,13 @@ function beerCard(item) {
     (q) =>
       q.beerId === item.id &&
       q.requesterId === state.currentUserId &&
-      q.status !== 'declined',
+      !['declined', 'cancelled'].includes(q.status) &&
+      !q.archivedAt,
   );
-  return `<article class="card ${item.available ? '' : 'unavailable'}">
+  const available = item.available && Number(item.bottles) > 0;
+  return `<article class="card ${available ? '' : 'unavailable'}">
     ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}</small></div>` : ''}
-    <div class="kicker">${esc(item.owner?.name || '')} · ${item.hidden ? 'verborgen' : item.available ? 'verfügbar' : 'nicht verfügbar'}</div>
+    <div class="kicker">${esc(item.owner?.name || '')} · ${item.hidden ? 'verborgen' : available ? 'verfügbar' : 'nicht verfügbar'}</div>
     <h3>${esc(item.name)}</h3>
     ${beerPhotos(item, true)}
     ${tags(item)}
@@ -170,7 +173,7 @@ function beerCard(item) {
     ${offerFacts(item)}
     <div class="actions">
       <button class="btn secondary" data-detail="${item.id}">${own && state.view === 'mine' ? 'Bewertungen meiner Biere' : 'Ansehen'}</button>
-      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && item.available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
+      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ''}
       ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? 'Nicht verfügbar machen' : 'Verfügbar machen'}</button><button class="btn secondary" data-visibility="${item.id}" data-next="${!item.hidden}">${item.hidden ? 'Einblenden' : 'Verbergen'}</button><button class="btn secondary" data-delete-beer="${item.id}">Löschen</button>` : ''}
     </div>
   </article>`;
@@ -178,7 +181,9 @@ function beerCard(item) {
 
 function renderMarket() {
   const beers = state.data.marketIds.map(beer);
-  const availableCount = beers.filter((item) => item.available).length;
+  const availableCount = beers.filter(
+    (item) => item.available && Number(item.bottles) > 0,
+  ).length;
   app.innerHTML = `<div class="view-head">
     <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
     <p>${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
@@ -195,46 +200,116 @@ function requestDescription(request) {
   return `<div class="request-meta"><span>${handover}</span>${request.offer ? `<span>Angebot: ${esc(request.offer)}</span>` : ''}</div>`;
 }
 
+function requestCategory(q) {
+  if (q.archivedAt) return q.completed ? 'reviewed' : 'archived';
+  if (q.completed) return 'reviewed';
+  if (['shipped', 'handed_over'].includes(q.status)) return 'open';
+  if (q.status === 'declined' || q.status === 'cancelled') return q.status;
+  return 'new';
+}
+const requestLabels = {
+  new: 'Neu',
+  open: 'Offen',
+  reviewed: 'Bewertet',
+  declined: 'Abgelehnt',
+  cancelled: 'Zurückgezogen',
+  archived: 'Bier gelöscht',
+};
 function requestLabel(q) {
-  if (q.completed) return 'Bier bewertet · Erledigt';
-  return (
-    {
-      pending: 'Offen',
-      accepted: 'Angenommen',
-      declined: 'Abgelehnt',
-      shipped: 'Verschickt',
-      handed_over: 'Übergeben',
-    }[q.status] || 'Offen'
-  );
+  return requestLabels[requestCategory(q)];
+}
+function dateLabel(value) {
+  const d = new Date(value);
+  return value && !Number.isNaN(d.getTime())
+    ? d.toLocaleDateString('de-DE')
+    : '';
 }
 function requestProgress(q) {
-  const date = q.fulfilledAt ? new Date(q.fulfilledAt) : null;
-  const formatted =
-    date && !Number.isNaN(date.getTime())
-      ? date.toLocaleDateString('de-DE')
-      : '';
   const fulfilled = ['shipped', 'handed_over'].includes(q.status);
   const event = q.status === 'shipped' ? 'verschickt' : 'übergeben';
-  return `<div class="request-progress"><span class="status ${q.completed ? 'accepted' : esc(q.status)}">${esc(requestLabel(q))}</span>${fulfilled ? `<div class="small">Das Bier wurde ${formatted ? 'am ' + esc(formatted) + ' ' : ''}${event}.</div>` : ''}${q.status === 'declined' && q.declineMessage ? `<p class="small">${esc(q.declineMessage)}</p>` : ''}</div>`;
+  const actions = {
+    pending: 'Anfrage gestellt',
+    accepted: 'Angenommen',
+    declined: 'Abgelehnt',
+    cancelled: 'Zurückgezogen',
+    shipped: 'Verschickt',
+    handed_over: 'Übergeben',
+    undone: 'Versand/Übergabe korrigiert',
+    reviewed: 'Bewertet',
+    review_removed: 'Bewertung gelöscht',
+    pickup_reply: 'Abholinformation aktualisiert',
+    archived: 'Bier gelöscht',
+  };
+  return `<div class="request-progress"><span class="status request-${requestCategory(q)}">${esc(requestLabel(q))}</span>${fulfilled ? `<div class="small">Das Bier wurde ${q.fulfilledAt ? 'am ' + esc(dateLabel(q.fulfilledAt)) + ' ' : ''}${event}.</div>` : ''}${q.archivedAt ? '<div class="small">Bier gelöscht · Vorgang archiviert.</div>' : ''}${q.status === 'declined' && q.declineMessage ? `<p class="small">${esc(q.declineMessage)}</p>` : ''}
+    <details class="request-history"><summary>Verlauf</summary><ul>${(q.history || []).map((h) => `<li>${esc(dateLabel(h.at))} · ${esc(actions[h.status] || h.status)}</li>`).join('')}</ul></details></div>`;
+}
+function requestContacts(q) {
+  const a = q.shippingAddress;
+  if (q.handover === 'shipping')
+    return a
+      ? `<details class="request-contact"><summary>Versandadresse</summary><div>${esc(a.name)}<br>${esc(a.street)}<br>${esc(a.postalCode)} ${esc(a.city)}<br>${esc(a.country)}</div></details>`
+      : '<div class="small">Keine Versandadresse hinterlegt (Altanfrage).</div>';
+  return `<details class="request-contact"><summary>Abholinformationen</summary><p><strong>Anfrage:</strong> ${esc(q.pickupNote || 'Wann und wo kann ich das Bier abholen?')}</p>${q.pickupReply ? `<p><strong>Antwort:</strong> ${esc(q.pickupReply)}</p>` : ''}</details>`;
 }
 function reviewLink(q) {
-  return q.completed && q.reviewId
+  return !q.archivedAt && q.completed && q.reviewId
     ? `<button class="btn secondary" data-detail="${esc(q.beerId)}" data-focus-review="${esc(q.reviewId)}">Bier und Bewertung ansehen</button>`
     : '';
 }
 function requestActions(q) {
-  if (q.completed || !['pending', 'accepted'].includes(q.status))
-    return reviewLink(q);
+  if (q.archivedAt || q.completed) return reviewLink(q);
+  if (['shipped', 'handed_over'].includes(q.status))
+    return `<button class="btn secondary" data-status="${esc(q.id)}" data-value="undo">Bestätigung korrigieren</button>`;
+  if (!['pending', 'accepted'].includes(q.status)) return '';
   const shipping = q.handover === 'shipping';
-  return `${beer(q.beerId)?.hidden ? '' : `<button class="btn acid" data-status="${esc(q.id)}" data-value="${shipping ? 'shipped' : 'handed_over'}">${shipping ? 'Bier verschickt' : 'Bier übergeben'}</button>`}<button class="btn secondary" data-decline-request="${esc(q.id)}">Ablehnen</button>`;
+  const item = beer(q.beerId);
+  return `${!item?.hidden && Number(item?.bottles) > 0 ? `<button class="btn acid" data-status="${esc(q.id)}" data-value="${shipping ? 'shipped' : 'handed_over'}">${shipping ? 'Bier verschickt' : 'Bier übergeben'}</button>` : ''}${!shipping ? `<button class="btn secondary" data-pickup-reply="${esc(q.id)}">Abholinformation ${q.pickupReply ? 'bearbeiten' : 'senden'}</button>` : ''}<button class="btn secondary" data-decline-request="${esc(q.id)}">Ablehnen</button>`;
+}
+function requestFilter(rows, tab) {
+  const chosen = state.requestFilters[tab];
+  return `<label class="request-filter">Status<select data-request-filter="${tab}"><option value="all">Alle (${rows.length})</option>${Object.entries(
+    requestLabels,
+  )
+    .map(
+      ([key, label]) =>
+        `<option value="${key}" ${chosen === key ? 'selected' : ''}>${label} (${rows.filter((q) => requestCategory(q) === key).length})</option>`,
+    )
+    .join('')}</select></label>`;
+}
+function filterRequests(rows, tab) {
+  return rows.filter(
+    (q) =>
+      state.requestFilters[tab] === 'all' ||
+      requestCategory(q) === state.requestFilters[tab],
+  );
+}
+function openPickupReply(id) {
+  const q = state.data.requests.find((x) => x.id === id);
+  dialog.innerHTML = `<div class="dialog-inner"><h2>Abholinformation</h2><form id="pickupReplyForm"><label>Wann und wo kann das Bier abgeholt werden?<textarea name="message" maxlength="2000" required>${esc(q.pickupReply || '')}</textarea></label><div class="actions"><button class="btn acid">Speichern und benachrichtigen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+  dialog.showModal();
+  onSubmit(document.querySelector('#pickupReplyForm'), async (event) => {
+    const message = new FormData(event.currentTarget).get('message');
+    const result = await api('requests/' + id, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'pickup_reply', message }),
+    });
+    dialog.close();
+    await load();
+    flash(
+      result.notified
+        ? 'Abholinformation gespeichert und Anfrager benachrichtigt.'
+        : 'Abholinformation gespeichert. E-Mail fehlgeschlagen.',
+    );
+  });
 }
 
 function renderMine() {
   const mine = state.data.beers.filter(
     (item) => item.ownerId === state.currentUserId,
   );
-  const incoming = state.data.requests.filter((q) =>
-    mine.some((b) => b.id === q.beerId),
+  const incoming = state.data.requests.filter(
+    (q) =>
+      q.ownerId === state.currentUserId || mine.some((b) => b.id === q.beerId),
   );
   const outgoing = state.data.requests.filter(
     (q) => q.requesterId === state.currentUserId,
@@ -242,8 +317,20 @@ function renderMine() {
   const tabs = {
     beers: 'Meine Biere',
     reviews: 'Meine Bewertungen',
-    requests: 'Meine Anfragen',
-    incoming: 'Anfragen an mich',
+    requests:
+      'Meine Anfragen' +
+      (outgoing.filter((q) => requestCategory(q) === 'open').length
+        ? ' (' +
+          outgoing.filter((q) => requestCategory(q) === 'open').length +
+          ')'
+        : ''),
+    incoming:
+      'Anfragen an mich' +
+      (incoming.filter((q) => requestCategory(q) === 'new').length
+        ? ' (' +
+          incoming.filter((q) => requestCategory(q) === 'new').length +
+          ')'
+        : ''),
     profile: 'Meine Daten',
   };
   const empty = (text) => `<div class="empty">${text}</div>`;
@@ -260,21 +347,23 @@ function renderMine() {
       break;
     case 'requests':
       content =
-        outgoing
+        requestFilter(outgoing, 'requests') +
+        (filterRequests(outgoing, 'requests')
           .map(
             (q) =>
-              `<div class="request"><div><b>${esc(beer(q.beerId)?.name)}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div>${requestProgress(q)}</div><div class="actions">${q.completed ? reviewLink(q) : `<button class="btn secondary" data-detail="${esc(q.beerId)}">Bier ansehen</button>`}${['accepted', 'shipped', 'handed_over'].includes(q.status) ? `<button class="btn acid" data-review="${esc(q.id)}">${q.completed ? 'Bewertung bearbeiten' : 'Bewertung schreiben'}</button>` : ''}</div></div>`,
+              `<div class="request"><div><b>${esc(beer(q.beerId)?.name || q.beerName || 'Gelöschtes Bier')}</b><div class="small">von ${esc(user(beer(q.beerId)?.ownerId || q.ownerId)?.name)}</div>${requestDescription(q)}<div class="small">${esc(q.message)}</div>${requestContacts(q)}${requestProgress(q)}</div><div class="actions">${q.archivedAt ? '' : q.completed ? reviewLink(q) : `<button class="btn secondary" data-detail="${esc(q.beerId)}">Bier ansehen</button>`}${!q.archivedAt && ['accepted', 'shipped', 'handed_over'].includes(q.status) ? `<button class="btn acid" data-review="${esc(q.id)}">${q.completed ? 'Bewertung bearbeiten' : 'Bewertung schreiben'}</button>` : ''}${!q.archivedAt && !q.completed && ['pending', 'accepted'].includes(q.status) ? `<button class="btn secondary" data-status="${esc(q.id)}" data-value="cancelled">Anfrage zurückziehen</button>` : ''}</div></div>`,
           )
-          .join('') || empty('Du hast noch keine Biere angefragt.');
+          .join('') || empty('Keine Anfragen in dieser Auswahl.'));
       break;
     case 'incoming':
       content =
-        incoming
+        requestFilter(incoming, 'incoming') +
+        (filterRequests(incoming, 'incoming')
           .map(
             (q) =>
-              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name)}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || 'Keine Nachricht.')}</div>${requestProgress(q)}</div><div class="actions">${requestActions(q)}</div></div>`,
+              `<div class="request"><div><b>${esc(user(q.requesterId)?.name)}</b> möchte <b>${esc(beer(q.beerId)?.name || q.beerName || 'Gelöschtes Bier')}</b> probieren.${requestDescription(q)}<div class="small">${esc(q.message || 'Keine Nachricht.')}</div>${requestContacts(q)}${requestProgress(q)}</div><div class="actions">${requestActions(q)}</div></div>`,
           )
-          .join('') || empty('Noch keine Anfragen an dich.');
+          .join('') || empty('Keine Anfragen in dieser Auswahl.'));
       break;
     case 'profile':
       content = `<div class="panel"><label>E-Mail-Adresse<input readonly type="email" value="${esc(state.data.myEmail || '')}"></label></div>`;
@@ -400,6 +489,7 @@ function renderNew(edit) {
       else input.value = value ?? '';
     }
     form.dataset.id = edit.id;
+    form.dataset.stockVersion = String(edit.stockVersion ?? 0);
     form.querySelector('button').textContent = 'Änderungen speichern';
     app.querySelector('h2').textContent = 'Bier bearbeiten';
   }
@@ -412,6 +502,7 @@ async function submitBeer(event) {
   event.preventDefault();
   const fd = new FormData(event.currentTarget);
   const id = event.currentTarget.dataset.id;
+  const stockVersion = Number(event.currentTarget.dataset.stockVersion);
   const images = {};
   for (let i = 1; i <= 2; i++) {
     const file = fd.get('imageFile' + i);
@@ -433,6 +524,7 @@ async function submitBeer(event) {
       originalGravity: fd.get('originalGravity'),
       description: fd.get('description'),
       bottles: fd.get('bottles'),
+      ...(id ? { stockVersion } : {}),
       pickupAvailable: fd.has('pickupAvailable'),
       shippingAvailable: fd.has('shippingAvailable'),
       shippingCost: fd.get('shippingCost'),
@@ -465,6 +557,14 @@ function openRequest(beerId) {
     ${offerFacts(item)}
     <form id="requestForm">
       <label>Wie möchtest du das Bier bekommen?<select name="handover">${handoverOptions}</select></label>
+      <fieldset id="shipping-contact" hidden><legend>Versandadresse</legend>
+        <label>Name<input name="shippingName" autocomplete="name" maxlength="150"></label>
+        <label>Straße und Hausnummer<input name="shippingStreet" autocomplete="street-address" maxlength="200"></label>
+        <div class="two-col"><label>Postleitzahl<input name="shippingPostalCode" autocomplete="postal-code" maxlength="30"></label><label>Ort<input name="shippingCity" autocomplete="address-level2" maxlength="100"></label></div>
+        <label>Land<input name="shippingCountry" autocomplete="country-name" value="Deutschland" maxlength="100"></label>
+      </fieldset>
+      <fieldset id="pickup-contact"><legend>Abholung</legend><label>Wann und wo kann ich das Bier abholen?<textarea name="pickupNote" maxlength="2000" placeholder="Optional: ergänze deine Wünsche zum Abholtermin."></textarea></label></fieldset>
+      <p class="small">Adresse und Abholinformationen sind nur für dich und den Brauer sichtbar.</p>
       <label>Was bietest du im Austausch?<textarea name="offer" placeholder="z. B. Eine Flasche meines Pale Ale. Bei kostenlosem Feedback kann das Feld leer bleiben."></textarea></label>
       <label>Nachricht<textarea name="message" placeholder="Kurze Nachricht an den Brauer …"></textarea></label>
       <div class="actions"><button class="btn acid">Anfrage senden</button><button class="btn secondary" type="button" data-close>Abbrechen</button></div>
@@ -472,7 +572,22 @@ function openRequest(beerId) {
   </div>`;
   dialog.showModal();
 
-  onSubmit(document.querySelector('#requestForm'), async (event) => {
+  const form = document.querySelector('#requestForm');
+  const syncContact = () => {
+    const shipping = form.elements.handover.value === 'shipping';
+    const ship = form.querySelector('#shipping-contact'),
+      pickup = form.querySelector('#pickup-contact');
+    ship.hidden = !shipping;
+    ship.disabled = !shipping;
+    pickup.hidden = shipping;
+    pickup.disabled = shipping;
+    ship
+      .querySelectorAll('input')
+      .forEach((input) => (input.required = shipping));
+  };
+  form.elements.handover.addEventListener('change', syncContact);
+  syncContact();
+  onSubmit(form, async (event) => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
     const result = await api('/api/requests', {
@@ -481,6 +596,18 @@ function openRequest(beerId) {
         beerId,
 
         handover: fd.get('handover'),
+        ...Object.fromEntries(
+          [
+            'shippingName',
+            'shippingStreet',
+            'shippingPostalCode',
+            'shippingCity',
+            'shippingCountry',
+            'pickupNote',
+          ]
+            .filter((key) => fd.has(key))
+            .map((key) => [key, fd.get(key)]),
+        ),
         offer: fd.get('offer'),
         message: fd.get('message'),
       }),
@@ -660,6 +787,7 @@ document.addEventListener('click', async (event) => {
       return renderMine();
     }
     if (d.declineRequest) return openDeclineRequest(d.declineRequest);
+    if (d.pickupReply) return openPickupReply(d.pickupReply);
     if (d.visibility) {
       const hidden = d.next === 'true';
       await api('beers/' + d.visibility + '/visibility', {
@@ -676,7 +804,7 @@ document.addEventListener('click', async (event) => {
     if (d.deleteBeer) {
       if (
         !confirm(
-          'Bier samt Bildern, Anfragen und Bewertungen endgültig löschen?',
+          'Bier samt Bildern und Bewertungen endgültig löschen? Die Anfragen bleiben als Verlauf erhalten.',
         )
       )
         return;
@@ -724,14 +852,28 @@ document.addEventListener('click', async (event) => {
       );
 
     if (target.dataset.status) {
+      if (
+        target.dataset.value === 'undo' &&
+        !confirm(
+          'Versand oder Übergabe zurücknehmen? Der Bestand wird gegebenenfalls korrigiert und der Anfrager informiert.',
+        )
+      )
+        return;
+      if (
+        target.dataset.value === 'cancelled' &&
+        !confirm('Anfrage zurückziehen?')
+      )
+        return;
       const result = await api(`/api/requests/${target.dataset.status}`, {
         method: 'PATCH',
         body: JSON.stringify({ status: target.dataset.value }),
       });
-      const label =
-        target.dataset.value === 'shipped'
-          ? 'Bier verschickt.'
-          : 'Bier übergeben.';
+      const label = {
+        shipped: 'Bier verschickt.',
+        handed_over: 'Bier übergeben.',
+        undo: 'Bestätigung korrigiert.',
+        cancelled: 'Anfrage zurückgezogen.',
+      }[target.dataset.value];
       await load();
       return flash(
         label +
@@ -756,6 +898,14 @@ document.addEventListener('click', async (event) => {
       p.textContent = error.message;
       dialog.querySelector('.dialog-inner').prepend(p);
     } else flash(error.message);
+  }
+});
+
+app.addEventListener('change', (event) => {
+  const tab = event.target.dataset.requestFilter;
+  if (tab) {
+    state.requestFilters[tab] = event.target.value;
+    renderMine();
   }
 });
 

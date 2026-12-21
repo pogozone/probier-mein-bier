@@ -37,6 +37,7 @@ test('Routing, PIN-Limit, CSRF, konkurrierende Anfragen und erneute Anfrage nach
     city: 'München',
     postalCode: '80803',
     pickupAvailable: true,
+    bottles: 5,
     available: true,
   };
   const { id } = await b.api('beers', 201, offer);

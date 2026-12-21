@@ -2,6 +2,7 @@ import { beers, users, requests, reviews, Beer } from './database';
 import { seaEnabled, seaRegistrationUrl, mailEnabled } from './config';
 import { Actor } from './auth';
 import { sensory } from './sensory';
+import { requestHistory } from './request-lifecycle';
 
 export const clean = { projection: { _id: 0 } };
 export const publicBeer = { hidden: { $ne: true }, deleting: { $ne: true } };
@@ -49,8 +50,9 @@ export function catalog(actor: Actor) {
         !!viewer &&
         (beer.ownerId === viewer ||
           (actor.sea && (!blocked.has(beer.id) || !!stat?.own)));
+      const { stockOps, ...publicFields } = beer;
       return {
-        ...beer,
+        ...publicFields,
         styleTarget: visible ? beer.styleTarget : undefined,
         owner: byUser.get(beer.ownerId),
         reviewCount: visible ? (stat?.count ?? 0) : null,
@@ -125,6 +127,7 @@ export function catalog(actor: Actor) {
               $or: [
                 { requesterId: viewer },
                 { beerId: { $in: mine.map((b) => b.id) } },
+                { ownerId: viewer, archivedAt: { $exists: true } },
               ],
             },
             clean,
@@ -141,19 +144,22 @@ export function catalog(actor: Actor) {
         .find({ id: { $in: missing }, ...publicBeer }, clean)
         .toArray())
         all.set(b.id, b);
-    inquiries = inquiries.filter((q) => all.has(q.beerId));
+    inquiries = inquiries.filter((q) => q.archivedAt || all.has(q.beerId));
     const items = [...all.values()];
     const [people, done, ownProfile, completed] = await Promise.all([
       profiles([
         viewer,
         ...items.map((b) => b.ownerId),
         ...inquiries.map((q) => q.requesterId),
+        ...inquiries.flatMap((q) => (q.ownerId ? [q.ownerId] : [])),
       ]),
       reviews
         .find(
           {
             reviewerId: viewer,
-            requestId: { $in: inquiries.map((q) => q.id) },
+            requestId: {
+              $in: inquiries.filter((q) => !q.archivedAt).map((q) => q.id),
+            },
           },
           clean,
         )
@@ -171,6 +177,7 @@ export function catalog(actor: Actor) {
               requestId: 1,
               beerId: 1,
               reviewerId: 1,
+              createdAt: 1,
             },
           },
         )
@@ -194,7 +201,25 @@ export function catalog(actor: Actor) {
           review.reviewerId === q.requesterId
             ? review.id
             : null;
-        return { ...q, completed: !!reviewId, reviewId };
+        const {
+          stockOperation,
+          reminderClaimUntil,
+          reminderAttemptAt,
+          ...visible
+        } = q;
+        const history = requestHistory(q);
+        const events =
+          reviewId &&
+          review?.createdAt &&
+          !history.some((e) => e.status === 'reviewed')
+            ? [...history, { status: 'reviewed', at: review.createdAt }]
+            : history;
+        return {
+          ...visible,
+          history: events,
+          completed: q.archivedAt ? !!q.archivedCompleted : !!reviewId,
+          reviewId: q.archivedAt ? null : reviewId,
+        };
       }),
       reviews: done,
       page,

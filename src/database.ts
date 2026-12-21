@@ -14,6 +14,9 @@ export interface Beer {
   name: string;
   ownerId: string;
   available: boolean;
+  bottles?: number;
+  stockOps?: string[];
+  stockVersion?: number;
   pickupAvailable: boolean;
   shippingAvailable: boolean;
   createdAt: string;
@@ -24,12 +27,44 @@ interface User {
   id: string;
   name: string;
 }
-interface Inquiry {
+export interface RequestEvent {
+  status: string;
+  at: string;
+}
+export interface StockOperation {
+  id: string;
+  delta: number;
+  status: string;
+  at: string;
+  previousStatus: string;
+}
+export interface Inquiry {
   id: string;
   beerId: string;
   requesterId: string;
   status: string;
   handover?: 'shipping' | 'pickup';
+  ownerId?: string;
+  beerName?: string;
+  shippingAddress?: {
+    name: string;
+    street: string;
+    postalCode: string;
+    city: string;
+    country: string;
+  };
+  pickupNote?: string;
+  pickupReply?: string;
+  archivedAt?: string;
+  archivedCompleted?: boolean;
+  cancelledAt?: string;
+  stockDebited?: boolean;
+  stockOperation?: StockOperation;
+  previousStatus?: string;
+  history?: RequestEvent[];
+  reminderSentAt?: string;
+  reminderClaimUntil?: string;
+  reminderAttemptAt?: string;
   fulfilledAt?: string;
   declinedAt?: string;
   declineMessage?: string;
@@ -76,6 +111,8 @@ export async function initialize() {
     beers.createIndex({ ownerId: 1, createdAt: -1 }),
     requests.createIndex({ beerId: 1, requesterId: 1 }),
     requests.createIndex({ requesterId: 1, createdAt: -1 }),
+    requests.createIndex({ ownerId: 1, createdAt: -1 }),
+    requests.createIndex({ status: 1, fulfilledAt: 1, reminderSentAt: 1 }),
     reviews.createIndex({ requestId: 1 }, { unique: true }),
     reviews.createIndex({ beerId: 1, createdAt: -1 }),
     reviews.createIndex({ reviewerId: 1, requestId: 1 }),

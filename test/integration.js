@@ -14,6 +14,7 @@ const offer = {
   postalCode: '80803',
   city: 'München',
   pickupAvailable: true,
+  bottles: 5,
   available: true,
 };
 const score = { appearance: 4, aroma: 8, flavor: 16, mouthfeel: 4, overall: 8 };

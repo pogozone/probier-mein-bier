@@ -38,6 +38,8 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await fill('name', 'Melonaut Test');
   await fill('style', 'Pils');
   await fill('styleTarget', 'Melone, Honig');
+  await page.check('[name=shippingAvailable]');
+  await fill('shippingCost', '0');
   const buffer = await require('sharp')({
     create: { width: 10, height: 10, channels: 3, background: 'orange' },
   })
@@ -81,12 +83,32 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await click('[data-close]');
   await click('article:has-text("Melonaut Test") [data-request]');
   await login('a@example.org');
+  await page.selectOption('#requestForm [name=handover]', 'shipping');
+  assert.equal(await page.locator('[name=shippingStreet]').isVisible(), true);
+  assert.equal(
+    await page.locator('[name=shippingStreet]').evaluate((e) => e.required),
+    true,
+  );
+  assert.equal(
+    await page.locator('#requestForm').evaluate((f) => f.checkValidity()),
+    false,
+  );
+  await page.selectOption('#requestForm [name=handover]', 'pickup');
+  assert.equal(await page.locator('[name=shippingStreet]').isVisible(), false);
+  await fill('pickupNote', 'Samstag wäre gut');
   await click('#requestForm .acid');
   await page.waitForSelector('#requestForm', { state: 'hidden' });
   await page.goto(a);
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
   await click('[data-workbench=incoming]');
+  assert.match(await page.innerText('.request-progress'), /Neu/i);
+  await click('.request-contact summary');
+  assert.match(await page.innerText('.request-contact'), /Samstag wäre gut/);
+  await click('[data-pickup-reply]');
+  await fill('message', 'Samstag um 18 Uhr');
+  await click('#pickupReplyForm .acid');
+  await page.waitForSelector('#pickupReplyForm', { state: 'hidden' });
   await click('[data-value=handed_over]');
   await page.waitForSelector('[data-value=handed_over]', { state: 'hidden' });
   assert.match(
@@ -94,6 +116,7 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
     /Das Bier wurde am \d+\.\d+\.\d+ übergeben/,
   );
   assert.equal(await page.locator('[data-decline-request]').count(), 0);
+  assert.match(await page.innerText('.request-progress'), /Offen/i);
   await page.goto(b);
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
@@ -121,10 +144,8 @@ test('Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten',
   await page.waitForSelector('.card');
   await click('[data-view=mine]');
   await click('[data-workbench=incoming]');
-  assert.match(
-    await page.innerText('.request-progress'),
-    /Bier bewertet · Erledigt/i,
-  );
+  await page.selectOption('[data-request-filter=incoming]', 'reviewed');
+  assert.match(await page.innerText('.request-progress'), /Bewertet/i);
   await click('[data-focus-review]');
   await page.waitForSelector('dialog .review:focus');
   assert.match(await page.innerText('dialog .review:focus'), /44\/50/);

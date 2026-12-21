@@ -3,7 +3,7 @@ manifestVersion: "1"
 app:
   name: probier-mein-bier
   displayName: "Probier mein Bier"
-  version: "0.6.7"
+  version: "0.6.8"
 
 docker:
   dockerfile: Dockerfile

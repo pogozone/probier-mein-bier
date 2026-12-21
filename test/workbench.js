@@ -33,6 +33,7 @@ test('Werkbank: Fotos, Persistenz, Besitzerrechte, Sichtbarkeit, Mail und Kaskad
     city: 'München',
     available: true,
     pickupAvailable: true,
+    bottles: 5,
   };
   await owner.api('beers', 400, { ...offer, image3: photo });
   await owner.api('beers', 400, {
@@ -188,11 +189,35 @@ test('Werkbank: Fotos, Persistenz, Besitzerrechte, Sichtbarkeit, Mail und Kaskad
   await third.api('requests', 201, { beerId: item.id });
   await owner.api(path, 200, null, 'DELETE');
   assert.equal(await db.collection('beers').countDocuments({ id: item.id }), 0);
-  for (const collection of ['reviews', 'requests'])
-    assert.equal(
-      await db.collection(collection).countDocuments({ beerId: item.id }),
-      0,
-    );
+  assert.equal(
+    await db.collection('reviews').countDocuments({ beerId: item.id }),
+    0,
+  );
+  assert.equal(
+    await db.collection('requests').countDocuments({ beerId: item.id }),
+    4,
+  );
+  const archived = (await owner.api('bootstrap')).requests.filter(
+    (q) => q.beerId === item.id,
+  );
+  assert.equal(archived.length, 4);
+  assert.ok(
+    (await reviewer.api('bootstrap')).requests.find((x) => x.id === q.id)
+      ?.archivedAt,
+  );
+  assert.ok(
+    !(await third.api('bootstrap')).requests.some((x) => x.id === q.id),
+  );
+  assert.ok(
+    !(await guest.api('bootstrap')).requests.some((x) => x.beerId === item.id),
+  );
+  assert.ok(
+    archived.every((q) => q.archivedAt && q.beerName && q.ownerId === ownerId),
+  );
+  assert.equal(
+    archived.find((x) => x.id === q.id && x.completed)?.reviewId,
+    null,
+  );
   assert.deepEqual(await readdir(uploads), []);
   assert.equal(await db.collection('users').countDocuments({ id: ownerId }), 1);
 });
@@ -214,16 +239,43 @@ test('Anfrage-Lebenszyklus: Versand, Übergabe, Ablehnung, Datum, Abschluss und 
     city: 'München',
     available: true,
     pickupAvailable: true,
+    bottles: 5,
     shippingAvailable: true,
     shippingCost: 0,
   };
   const item = await owner.api('beers', 201, offer);
+  await requester.api('requests', 400, {
+    beerId: item.id,
+    handover: 'shipping',
+  });
   const q = await requester.api('requests', 201, {
     beerId: item.id,
     handover: 'shipping',
+    shippingName: 'Privat Person',
+    shippingStreet: 'Geheimstraße 12',
+    shippingPostalCode: '12345',
+    shippingCity: 'Teststadt',
+    shippingCountry: 'Deutschland',
     message: 'Bitte per Post',
   });
   assert.equal(q.notified, true);
+  assert.equal(q.shippingAddress.street, 'Geheimstraße 12');
+  for (const client of [owner, requester]) {
+    const own = (await client.api('bootstrap')).requests.find(
+      (x) => x.id === q.id,
+    );
+    assert.equal(own.shippingAddress.street, 'Geheimstraße 12');
+  }
+  assert.ok(
+    !JSON.stringify(await stranger.api('bootstrap')).includes('Geheimstraße'),
+  );
+  assert.ok(
+    !JSON.stringify(await stranger.api('beers/' + item.id)).includes(
+      'Geheimstraße',
+    ),
+  );
+  assert.ok(!s.deliveries.some((d) => d.raw.includes('Geheimstra')));
+
   assert.ok(
     s.deliveries.some(
       (d) =>
@@ -251,6 +303,14 @@ test('Anfrage-Lebenszyklus: Versand, Übergabe, Ablehnung, Datum, Abschluss und 
   ]);
   const success = results.filter((x) => x.status === 'fulfilled');
   assert.equal(success.length, 1);
+  assert.equal((await owner.api('beers/' + item.id)).beer.bottles, 4);
+  await owner.api(
+    'beers/' + item.id,
+    409,
+    { ...offer, stockVersion: 0 },
+    'PATCH',
+  );
+  assert.equal((await owner.api('beers/' + item.id)).beer.bottles, 4);
   assert.equal(success[0].value.notified, true);
   assert.ok(Number.isFinite(Date.parse(success[0].value.fulfilledAt)));
   assert.equal(
@@ -281,16 +341,50 @@ test('Anfrage-Lebenszyklus: Versand, Übergabe, Ablehnung, Datum, Abschluss und 
   assert.ok(
     !(await stranger.api('bootstrap')).requests.some((x) => x.id === q.id),
   );
+  await owner.api(path, 409, { status: 'undo' }, 'PATCH');
   await requester.api('reviews/' + r.id, 200, null, 'DELETE');
   assert.equal(
     (await owner.api('bootstrap')).requests.find((x) => x.id === q.id)
       .completed,
     false,
   );
+  await owner.api(path, 200, { status: 'undo' }, 'PATCH');
+  assert.equal((await owner.api('beers/' + item.id)).beer.bottles, 5);
+  await owner.api(path, 409, { status: 'undo' }, 'PATCH');
+  await requester.api(path, 200, { status: 'cancelled' }, 'PATCH');
+  assert.equal(
+    (await owner.api('bootstrap')).requests.find((x) => x.id === q.id).status,
+    'cancelled',
+  );
+  await requester.api('requests', 201, { beerId: item.id, handover: 'pickup' });
   const p = await stranger.api('requests', 201, {
     beerId: item.id,
     handover: 'pickup',
+    pickupNote: 'Samstags bitte',
   });
+  assert.equal(p.pickupNote, 'Samstags bitte');
+  await stranger.api(
+    'requests/' + p.id,
+    404,
+    { status: 'pickup_reply', message: 'fremd' },
+    'PATCH',
+  );
+  await owner.api(
+    'requests/' + p.id,
+    200,
+    { status: 'pickup_reply', message: 'Samstag 18 Uhr, private Adresse' },
+    'PATCH',
+  );
+  assert.equal(
+    (await stranger.api('bootstrap')).requests.find((x) => x.id === p.id)
+      .pickupReply,
+    'Samstag 18 Uhr, private Adresse',
+  );
+  assert.ok(
+    !JSON.stringify(await requester.api('bootstrap')).includes(
+      'private Adresse',
+    ),
+  );
   const handed = await owner.api(
     'requests/' + p.id,
     200,
@@ -305,5 +399,74 @@ test('Anfrage-Lebenszyklus: Versand, Übergabe, Ablehnung, Datum, Abschluss und 
         d.address === 'stranger@example.org' &&
         d.raw.replace(/=C3=BC/gi, 'ü').includes('übergeben'),
     ),
+  );
+});
+
+test('Bestand bei letzter Flasche, Wiederanlauf und einmalige Erinnerung nach 14 Tagen', async (t) => {
+  const s = await services(t);
+  const { start, db } = await fixture(t);
+  const base = await start(s.env);
+  const owner = browser(base, s),
+    a = browser(base, s),
+    b = browser(base, s);
+  await owner.login('owner@example.org');
+  await a.login('a@example.org');
+  await b.login('b@example.org');
+  const item = await owner.api('beers', 201, {
+    name: 'Letzte Flasche',
+    style: 'Pils',
+    postalCode: '12345',
+    city: 'Test',
+    available: true,
+    pickupAvailable: true,
+    bottles: 1,
+  });
+  const qa = await a.api('requests', 201, { beerId: item.id });
+  const qb = await b.api('requests', 201, { beerId: item.id });
+  await owner.api('requests/' + qa.id, 200, { status: 'handed_over' }, 'PATCH');
+  await owner.api('requests/' + qb.id, 409, { status: 'handed_over' }, 'PATCH');
+  assert.equal((await owner.api('beers/' + item.id)).beer.bottles, 0);
+  await owner.api('requests/' + qa.id, 200, { status: 'undo' }, 'PATCH');
+  assert.equal((await owner.api('beers/' + item.id)).beer.bottles, 1);
+  // Simulate process termination after applying stock but before committing request.
+  const at = new Date(Date.now() - 15 * 86400000).toISOString();
+  const op = {
+    id: 'recovery-test',
+    delta: -1,
+    status: 'handed_over',
+    at,
+    previousStatus: 'pending',
+  };
+  await db
+    .collection('requests')
+    .updateOne({ id: qb.id }, { $set: { stockOperation: op } });
+  await db
+    .collection('beers')
+    .updateOne(
+      { id: item.id },
+      { $inc: { bottles: -1 }, $addToSet: { stockOps: op.id } },
+    );
+  await start({ ...s.env, TEST_REMINDERS: '1' });
+  const recovered = await db.collection('requests').findOne({ id: qb.id });
+  assert.equal(recovered.status, 'handed_over');
+  assert.equal(recovered.stockOperation, undefined);
+  assert.equal(
+    (await db.collection('beers').findOne({ id: item.id })).bottles,
+    0,
+  );
+  for (let i = 0; i < 60; i++) {
+    if ((await db.collection('requests').findOne({ id: qb.id })).reminderSentAt)
+      break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.ok(
+    (await db.collection('requests').findOne({ id: qb.id })).reminderSentAt,
+  );
+  await new Promise((r) => setTimeout(r, 350));
+  assert.equal(
+    s.deliveries.filter(
+      (d) => d.address === 'b@example.org' && d.raw.includes('schon probiert'),
+    ).length,
+    1,
   );
 });

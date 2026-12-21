@@ -1050,3 +1050,13 @@ form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
 .request-progress { margin-top: .5rem; }
 .request-progress .small { margin-top: .35rem; }
 .review:focus { outline: 2px solid currentColor; outline-offset: 3px; }
+.request-filter { max-width: 260px; margin-bottom: 1rem; }
+.request-contact,.request-history { margin-top:.5rem; }
+.request-contact summary,.request-history summary { cursor:pointer; font-size:.9rem; }
+.request-contact div,.request-contact p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.request-history ul { font-size:.85rem; padding-left:1.2rem; }
+.status.request-new { background:#f6d69a; color:#4d2a06; }
+.status.request-open { background:#f7ecb9; color:#4d3e09; }
+.status.request-reviewed { background:#d8e6d3; color:#254c25; }
+.status.request-declined,.status.request-cancelled,.status.request-archived { background:#e9e3dd; color:#5b5148; }
+#requestForm fieldset[hidden] { display:none; }
