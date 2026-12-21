@@ -21,7 +21,7 @@ async function fixture(t, offline = false) {
       }
     });
   }
-  async function start(user = 'u1') {
+  async function start(env = {}, prefix = '') {
     const listener = net.createServer().listen(0, '127.0.0.1');
     await once(listener, 'listening');
     const port = listener.address().port;
@@ -33,7 +33,22 @@ async function fixture(t, offline = false) {
         NODE_ENV: 'test',
         PORT: String(port),
         SEED_DEMO: 'true',
-        CURRENT_USER_ID: user,
+        PUBLIC_URL: base + prefix,
+        MAIL_GATEWAY_URL: '',
+        MAIL_GATEWAY_TOKEN: '',
+        SMTP_URL: '',
+        APACHE_SMTP_FILE: '',
+        SMTP_HOST: '',
+        SMTP_USER: '',
+        SMTP_PASS: '',
+        SITE_DOMAIN: '',
+        SMTP_PORT: '',
+        MAIL_FROM: '',
+        LEGACY_U1_EMAIL: '',
+        SEASPIDER_ISSUER: '',
+        SEASPIDER_CLIENT_ID: '',
+        SEASPIDER_CLIENT_SECRET: '',
+        ...env,
         MONGODB_URI: uri,
         MONGODB_DB: name,
       },
@@ -52,7 +67,7 @@ async function fixture(t, offline = false) {
           .then((r) => r.ok)
           .catch(() => false)
       )
-        return base;
+        return base + prefix;
       await pause(100);
     }
     throw Error('Testserver nicht bereit');

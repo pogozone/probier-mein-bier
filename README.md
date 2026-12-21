@@ -1,14 +1,14 @@
-# Probier mein Bier · 0.5.0
+# Probier mein Bier · 0.6.2
 
-Hobbybrauer bieten ihre Sude zur Verkostung an. Andere vereinbaren Abholung oder Versand und schildern ihre Eindrücke, bevor sie die Urteile der übrigen Verkoster sehen. Der Brauer kann mehrere Sude derselben Rezeptreihe vergleichen.
+Biere entdecken, tauschen und strukturiert verkosten. Das Regal ist öffentlich. Für eine Anfrage reicht ein sechsstelliger E-Mail-Code. SeaSpider ergänzt Vergleich, Langzeitauswertung und Export.
 
-[Projektvorstellung mit Screenshots](docs/PORTFOLIO.md) · [Betrieb und API](docs/BETRIEB.md)
+[Einrichtung und Aktualisierung](docs/ANMELDUNG.md) · [API und Betrieb](docs/BETRIEB.md) · [Portfolio](docs/PORTFOLIO.md)
 
-![Startseite der Demo](docs/bierregal.png)
+![Bierregal](docs/bierregal.png)
 
-## Schnellstart
+## Lokal starten
 
-Node.js 22 oder neuer und eine laufende MongoDB werden benötigt. Die Demo erwartet lokal Port 27017. Eine leere Datenbank erhält beim ersten Start drei Nutzer, drei Biere und eine angenommene Anfrage.
+Node.js 22 oder neuer und MongoDB verwenden. Die Datei .env.example nach .env kopieren und mindestens die öffentliche URL sowie den zentralen Maildienst oder einen lokalen SMTP-Testzugang eintragen. Das Regal bleibt ohne Anmeldedienste lesbar.
 
 ```sh
 npm ci
@@ -16,29 +16,10 @@ npm run build
 npm start
 ```
 
-[Anwendung öffnen](http://127.0.0.1:3411/) · [Bereitschaft prüfen](http://127.0.0.1:3411/health/ready)
+[Lokale App](http://127.0.0.1:3411/) · [Bereitschaft](http://127.0.0.1:3411/health/ready)
 
-Für die erste Verkostung unter „Meine Werkbank“ die offene Bewertung ausfüllen. Die Auswertung erscheint direkt nach dem Speichern. Zum Vergleich mehrerer Sude beim Einstellen denselben Wert in „Rezeptreihe“ verwenden.
+## Tests
 
-**Demobetrieb** · Eine Instanz verwendet ein festes Profil. Ohne Anmeldung und serverseitige Berechtigungsprüfung nur mit Testdaten in einem geschützten Umfeld einsetzen. Der Client übermittelt Benutzer-IDs. Die Blindbewertung gilt im normalen Bedienablauf, sie ist keine Zugriffskontrolle.
+npm run test:unit prüft Konfiguration und Sensorik. npm test ergänzt Routing und Integration. Für npm run test:e2e einmal npx playwright install chromium ausführen. Alternativ CHROMIUM_PATH setzen. Die Tests starten eigene App-Prozesse, einen lokalen SMTP-Empfänger und einen OIDC-Testanbieter. Sie versenden keine externen E-Mails. MongoDB muss erreichbar sein. TEST_MONGODB_URI als Prozessvariable verwenden oder eine separate lokale Testinstanz auf Port 27017 starten. Die Tests legen zufällige Datenbanken mit dem Präfix pmb_test_ an und entfernen diese wieder.
 
-## Aktualisierung von 0.4
-
-Das vollständige Archiv in ein neues Projektverzeichnis entpacken oder den Änderungssatz im vorhandenen Projektverzeichnis entpacken. Lokale Umgebungsdateien und den bisherigen MongoDB-Datenbanknamen beibehalten. Die Dateien server.js und database.js im Projektstamm sind jetzt Übergangsdateien. Der Anwendungscode liegt in src. Bei bereits versionierten IDE-Dateien die Einträge mit git rm -r --cached --ignore-unmatch .idea aus dem Git-Index nehmen. Die lokale IDE-Konfiguration bleibt erhalten.
-
-Beim lokalen Start die drei Befehle oben ausführen. In Platform das Image neu bauen, die Instanz mit dem neuen Image neu erstellen und den Prüfpfad auf /health/ready kontrollieren. Ein Neustart des alten Images übernimmt den Code nicht. Vorhandene Dokumente bleiben verwendbar. Die Anwendung legt zusätzliche Indizes beim Start an und benötigt dafür entsprechende MongoDB-Rechte. Es gibt kein separates Migrationsskript.
-
-## Entwicklung und Qualität
-
-| Befehl | Zweck |
-| --- | --- |
-| npm run typecheck | Typprüfung ohne Ausgabe |
-| npm run test:unit | Konfiguration und Sensorik ohne Datenbank |
-| npm test | Unit-, Routing- und Integrationstests mit MongoDB |
-| npx playwright install chromium | Browser einmalig installieren |
-| npm run test:e2e | Zwei Demo-Instanzen mit gemeinsamem Testbestand in Chromium |
-| npm run dev | Einmal kompilieren und kompilierten Server beobachten |
-
-Bei laufender Entwicklung in einem zweiten Terminal npx tsc --watch ausführen. Die Tests verwenden TEST_MONGODB_URI aus der Prozessumgebung oder localhost auf Port 27017. Sie erzeugen und entfernen eigene Datenbanken mit zufälligen Namen und dem Präfix pmb_test_. Eine separate lokale Testinstanz verwenden. CHROMIUM_PATH kann auf ein vorhandenes Browserprogramm zeigen. Mit PORTFOLIO=1 im Prozess aktualisiert der Browsertest die beiden Screenshots.
-
-Der GitHub-Actions-Workflow führt Tests und Image-Build bei Push und Pull Request aus. Die Tests benötigen keine laufende Anwendungsinstanz.
+Mit PORTFOLIO=1 im Prozess erneuert der Browsertest die Screenshots. npm run typecheck prüft Typen ohne Ausgabe. Für die Entwicklung npm run dev und parallel npx tsc --watch verwenden.
