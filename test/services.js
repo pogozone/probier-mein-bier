@@ -23,7 +23,7 @@ async function services(t) {
   await new Promise((resolve) => mail.listen(0, '127.0.0.1', resolve));
   t.after(() => mail.close());
   const { generateKeyPair, SignJWT, exportJWK } = await import('jose');
-  const keys = await generateKeyPair('RS256'),
+  const keys = await generateKeyPair('ES256'),
     jwk = await exportJWK(keys.publicKey);
   const person = {
     email: 'a@example.org',
@@ -48,8 +48,12 @@ async function services(t) {
         userinfo_endpoint: issuer + '/userinfo',
         response_types_supported: ['code'],
         subject_types_supported: ['public'],
-        id_token_signing_alg_values_supported: ['RS256'],
+        id_token_signing_alg_values_supported: ['ES256'],
       });
+    if (url.pathname === '/register') {
+      res.end('SeaSpider registration');
+      return;
+    }
     if (url.pathname === '/authorize') {
       params = url.searchParams;
       const next = new URL(params.get('redirect_uri'));
@@ -76,7 +80,7 @@ async function services(t) {
         'Basic ' + Buffer.from('pmb:test').toString('base64'),
       );
       const id_token = await new SignJWT({ nonce: params.get('nonce') })
-        .setProtectedHeader({ alg: 'RS256', kid: '1' })
+        .setProtectedHeader({ alg: 'ES256', kid: '1' })
         .setIssuedAt()
         .setExpirationTime('5m')
         .setSubject(person.sub)

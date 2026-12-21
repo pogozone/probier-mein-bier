@@ -3,11 +3,14 @@ manifestVersion: "1"
 app:
   name: probier-mein-bier
   displayName: "Probier mein Bier"
-  version: "0.6.3"
+  version: "0.6.5"
 
 docker:
   dockerfile: Dockerfile
   context: .
+
+deployment:
+  mailRelay: true
 
 runtime:
   type: node
@@ -28,12 +31,9 @@ environment:
     source: PUBLIC_URL
     scope: instance
 
-  MAIL_GATEWAY_URL:
-    source: MAIL_GATEWAY_URL
-    scope: global
-    required: false
-  MAIL_GATEWAY_TOKEN:
-    source: MAIL_GATEWAY_TOKEN
+  SMTP_URL: "smtp://mail-relay:587/?ignoreTLS=true"
+  MAIL_FROM:
+    source: RELAY_FROM
     scope: global
     required: false
 
@@ -44,6 +44,7 @@ environment:
   SEASPIDER_CLIENT_ID:
     source: SEASPIDER_CLIENT_ID
     scope: instance
+    default: "{instance}"
     required: false
   SEASPIDER_CLIENT_SECRET:
     source: SEASPIDER_CLIENT_SECRET

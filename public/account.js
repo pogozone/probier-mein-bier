@@ -3,7 +3,7 @@ function accountBar() {
   const bar = document.querySelector('#account');
   bar.innerHTML = d.currentUserId
     ? `<span>${esc(user(d.currentUserId)?.name)} · ${d.sea ? 'SeaSpider' : 'E-Mail'}</span>
- ${d.sea ? '<button class="btn secondary" data-dashboard>Dashboard</button>' : d.seaEnabled ? '<button class="btn secondary" data-sea>SeaSpider verknüpfen / anmelden</button>' : ''}
+ ${d.sea ? '<button class="btn secondary" data-dashboard>Dashboard</button>' : d.seaEnabled ? '<button class="btn secondary" data-sea>SeaSpider verknüpfen</button>' : ''}
  <button class="btn secondary" data-logout>Abmelden</button>`
     : '<button class="btn" data-login>Anmelden</button>';
 }
@@ -22,7 +22,16 @@ function loginBox(next) {
     : 'Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Bitte versuche es später erneut.';
   dialog.innerHTML = `<div class="dialog-inner"><h2>Anmelden</h2>
     ${d.mailEnabled ? emailForm : `<p>${unavailable}</p>`}
-    <div class="actions">${d.seaEnabled ? '<button class="btn secondary" data-sea>Mit SeaSpider anmelden</button>' : ''}<button class="btn secondary" data-close>Schließen</button></div></div>`;
+    ${
+      d.seaEnabled
+        ? `<hr><h3>SeaSpider</h3>
+      <p class="small">Mit einem für Probier mein Bier freigegebenen SeaSpider-Konto erhältst du zusätzlich Zugriff auf alle Bewertungen und das Dashboard.</p>
+      <div class="actions"><button class="btn secondary" data-sea>Mit SeaSpider anmelden</button>
+      <a class="btn secondary" href="${esc(d.seaRegistrationUrl)}" target="_blank" rel="noopener noreferrer">Bei SeaSpider registrieren</a></div>
+      <p class="small">Ein neues SeaSpider-Konto und der App-Zugang müssen freigegeben werden. Verwende danach hier „Mit SeaSpider anmelden“. Hast du bereits ein E-Mail-Konto in dieser App, melde dich zuerst per Code an und verknüpfe anschließend SeaSpider.</p>`
+        : '<p class="small">SeaSpider ist momentan nicht eingerichtet.</p>'
+    }
+    <div class="actions"><button class="btn secondary" data-close>Schließen</button></div></div>`;
   dialog.showModal();
   const form = document.querySelector('#login');
   if (!form) return;
@@ -71,9 +80,9 @@ function resumeLogin() {
     return;
   }
   const messages = {
-    link: 'Bitte zuerst per E-Mail anmelden und SeaSpider mit derselben bestätigten Adresse verknüpfen. Bestehende Konten werden nicht automatisch zusammengeführt.',
+    link: 'Wenn du hier bereits ein E-Mail-Konto hast, melde dich per Anmeldecode an. Wähle anschließend „SeaSpider verknüpfen“. Die beiden E-Mail-Adressen müssen übereinstimmen.',
     permission:
-      'SeaSpider hat keine passende App-Rolle oder bestätigte E-Mail-Adresse übermittelt.',
+      'Dein SeaSpider-Konto benötigt eine Freigabe für Probier mein Bier. Beantrage den Zugriff in SeaSpider.',
     state: 'Anmeldung abgelaufen. Bitte erneut starten.',
     token:
       'Code-Austausch fehlgeschlagen. Client und Rücksprungadresse prüfen.',

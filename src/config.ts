@@ -1,4 +1,3 @@
-import { createGatewayClient } from './mail-gateway';
 import { mailSettings } from './mail';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,19 +31,50 @@ export const base = new URL(
   (env.PUBLIC_URL || 'http://127.0.0.1:' + config.port).replace(/\/+$/, '') +
     '/',
 );
-export const issuer = env.SEASPIDER_ISSUER || '',
+export const issuer = (env.SEASPIDER_ISSUER || '').trim(),
   clientId = env.SEASPIDER_CLIENT_ID || '',
   secret = env.SEASPIDER_CLIENT_SECRET || '';
-export const seaEnabled = !!(issuer && clientId && secret);
-export const callback = new URL('api/auth/callback', base).href;
-export const gateway = createGatewayClient(env);
-if (!gateway && (env.MAIL_GATEWAY_URL || env.MAIL_GATEWAY_TOKEN))
+// SeaSpider runs its registration portal at /register relative to the issuer.
+function registrationUrl(): string | null {
+  if (!issuer || !clientId || !secret) return null;
+  try {
+    const url = new URL(issuer);
+    const testLoopback =
+      env.NODE_ENV === 'test' &&
+      url.protocol === 'http:' &&
+      url.hostname === '127.0.0.1';
+    if (
+      (!testLoopback && url.protocol !== 'https:') ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      return null;
+    url.pathname = url.pathname.replace(/\/+$/, '') + '/register';
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+export const seaRegistrationUrl = registrationUrl();
+export const seaEnabled = !!seaRegistrationUrl;
+if (!seaEnabled) {
+  const missing = [
+    'SEASPIDER_ISSUER',
+    'SEASPIDER_CLIENT_ID',
+    'SEASPIDER_CLIENT_SECRET',
+  ].filter((key) => !env[key]?.trim());
   console.warn(
-    'mail_disabled: MAIL_GATEWAY_URL und MAIL_GATEWAY_TOKEN prüfen.',
+    'seaspider_disabled: ' +
+      (missing.length
+        ? missing.join(', ')
+        : 'Issuer muss eine HTTPS-URL sein.'),
   );
-export const mail =
-  env.MAIL_GATEWAY_URL || env.MAIL_GATEWAY_TOKEN ? null : mailSettings(env);
-export const mailEnabled = !!(gateway || mail);
+}
+export const callback = new URL('api/auth/callback', base).href;
+export const mail = mailSettings(env);
+export const mailEnabled = !!mail;
 if (
   !['http:', 'https:'].includes(base.protocol) ||
   base.search ||

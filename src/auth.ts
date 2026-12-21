@@ -1,4 +1,3 @@
-import { MailGatewayError } from './mail-gateway';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes, randomInt, createHash, createHmac } from 'node:crypto';
 import nodemailer from 'nodemailer';
@@ -10,7 +9,6 @@ import {
   secret,
   seaEnabled,
   callback,
-  gateway,
   mail,
 } from './config';
 import { send, parseBody, HttpError } from './http';
@@ -88,23 +86,25 @@ async function login(
   await sessions.insertOne({ _id: hash(token), id, sea, expires: later(ttl) });
   cookie(res, 'sid', token, ttl);
 }
-const transport = mail?.options
-  ? nodemailer.createTransport(mail.options)
-  : mail?.url
-    ? nodemailer.createTransport(mail.url)
-    : null;
+const transport = mail
+  ? nodemailer.createTransport(mail.url, {
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    })
+  : null;
 const sender = mail?.from;
 const sendMail =
-  gateway ??
-  (transport && sender
+  transport && sender
     ? async (message: { to: string; subject: string; text: string }) => {
         await transport.sendMail({ from: sender, ...message });
       }
-    : null);
+    : null;
 function logMailFailure(event: string, error: unknown) {
+  const e = error as { code?: string; responseCode?: number };
   console.error(
     event,
-    error instanceof MailGatewayError ? error.reason : 'smtp_error',
+    /^[A-Z_]{2,30}$/.test(e?.code || '') ? e.code : 'smtp_error',
+    Number.isInteger(e?.responseCode) ? e.responseCode : '',
   );
 }
 export async function notify(id: string, message: string) {
@@ -135,16 +135,38 @@ async function throttle(key: string, max: number, seconds: number) {
 }
 const proof = (token: string, pin: string) =>
   createHmac('sha256', token).update(pin).digest('hex');
+function logSeaFailure(phase: string, error: unknown) {
+  const e = error as {
+    code?: string;
+    error?: string;
+    cause?: { code?: string };
+  };
+  const safe = (value: unknown) =>
+    typeof value === 'string' && /^[a-zA-Z0-9_]{1,60}$/.test(value)
+      ? value
+      : '';
+  console.error(
+    'seaspider_' + phase,
+    safe(e?.code),
+    safe(e?.error),
+    safe(e?.cause?.code),
+  );
+}
 async function provider() {
   const oidc = await import('openid-client');
   const options =
     process.env.NODE_ENV === 'test' && issuer.startsWith('http://127.0.0.1:')
-      ? { execute: [oidc.allowInsecureRequests] }
-      : {};
+      ? {
+          execute: [
+            oidc.allowInsecureRequests,
+            oidc.enableNonRepudiationChecks,
+          ],
+        }
+      : { execute: [oidc.enableNonRepudiationChecks] };
   const cfg = await oidc.discovery(
     new URL(issuer),
     clientId,
-    { client_secret: secret },
+    { client_secret: secret, id_token_signed_response_alg: 'ES256' },
     oidc.ClientSecretBasic(secret),
     options,
   );
@@ -226,8 +248,8 @@ export async function auth(
       if (!user || user.email !== email) throw Error();
       await login(req, res, user.id, true);
       phase = 'ok';
-    } catch {
-      console.error('seaspider_' + phase);
+    } catch (error) {
+      logSeaFailure(phase, error);
     }
     res.writeHead(303, {
       Location: base.href + '?auth=' + phase,
@@ -270,10 +292,11 @@ export async function auth(
       });
       cookie(res, 'flow', token, 600);
       return send(res, 200, { url: target.href });
-    } catch {
+    } catch (error) {
+      logSeaFailure('discovery', error);
       throw new HttpError(
         503,
-        'SeaSpider nicht erreichbar. Issuer und Discovery prüfen.',
+        'Die SeaSpider-Anmeldung konnte nicht gestartet werden. Bitte versuche es erneut oder melde dich per E-Mail an.',
       );
     }
   }

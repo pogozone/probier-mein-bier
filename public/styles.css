@@ -643,6 +643,7 @@ h1 em {
   font-size: .82rem;
   transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
 }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(18,60,49,.13); }
 .btn.secondary {
   color: var(--green);

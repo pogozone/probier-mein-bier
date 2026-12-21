@@ -1,5 +1,5 @@
 import { beers, users, requests, reviews, Beer } from './database';
-import { seaEnabled, mailEnabled } from './config';
+import { seaEnabled, seaRegistrationUrl, mailEnabled } from './config';
 import { Actor } from './auth';
 import { sensory } from './sensory';
 
@@ -154,6 +154,7 @@ export function catalog(actor: Actor) {
       currentUserId: viewer,
       sea: actor.sea,
       seaEnabled,
+      seaRegistrationUrl,
       mailEnabled,
       users: people,
       beers: await cards(items, people),

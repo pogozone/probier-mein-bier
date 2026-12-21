@@ -1,8 +1,8 @@
-# Anmeldung einrichten · 0.6.2
+# Anmeldung einrichten · 0.6.5
 
 ## Zentraler Maildienst für Platform
 
-Für den gemeinsamen Versand MAIL_GATEWAY_URL und MAIL_GATEWAY_TOKEN einmal global in Platform hinterlegen. Die Installation steht im Platform-Paket unter mail-gateway/README.md. Bei konfiguriertem Maildienst verwendet die App diese HTTP-Schnittstelle für Codes und Benachrichtigungen. Die frühere SMTP-Konfiguration bleibt für Installationen ohne zentralen Maildienst verfügbar.
+Platform setzt SMTP_URL und MAIL_FROM. Lokal am Host SMTP_URL=smtp://127.0.0.1:2525/?ignoreTLS=true und MAIL_FROM auf die freigegebene Adresse setzen. Nur für den internen Relay-Hop ist TLS deaktiviert.
 
 ## Update von 0.5.0
 
@@ -13,35 +13,12 @@ Für den gemeinsamen Versand MAIL_GATEWAY_URL und MAIL_GATEWAY_TOKEN einmal glob
 
 Vorhandene Biere bleiben sichtbar. Ein altes Demo-Angebot ohne zugeordnetes Postfach kann keine Benachrichtigungen empfangen. Für neue Installationen ist SEED_DEMO standardmäßig false.
 
-## Gemeinsame Mailkonfiguration mit Apache
-
-Apache SetEnv wird beim Reverse Proxy nicht an den Node-Prozess vererbt. Die App kann eine kleine gemeinsame Datei direkt lesen.
-
-1. Nur die fünf bestehenden SetEnv-Zeilen für SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS und SITE_DOMAIN unverändert in /etc/apache2/pmb-smtp.conf verschieben. Das echte Passwort bleibt dort. Eine Direktive pro Zeile, nur literale Werte und ganzzeilige Kommentare. Keine komplette VirtualHost-Datei einbinden.
-2. An der bisherigen Stelle im VirtualHost die Zeilen durch die folgende Direktive ersetzen.
-
-```apache
-Include /etc/apache2/pmb-smtp.conf
-```
-
-3. Mit sudo apache2ctl configtest prüfen. Bei Erfolg sudo systemctl reload apache2 ausführen. Die Datei außerhalb des Webroots halten. Bei Standard-Docker mit dem Benutzer node im Image z. B. gezielt Leserechte per ACL für die Host-UID des Containerbenutzers vergeben. Keine weltweiten Leserechte.
-4. Die einzelne Datei in Platform als schreibgeschützten Bind-Mount eintragen. Im Compose-Dienst entspricht das folgendem Abschnitt.
-
-```yaml
-volumes:
-  - /etc/apache2/pmb-smtp.conf:/run/secrets/pmb-smtp.conf:ro
-```
-
-5. Image neu bauen und Container neu erstellen. Anschließend auf der Anmeldeseite einen Code anfordern. Bei Passwortwechsel die Datei aktualisieren, Apache neu laden und den Container neu erstellen.
-
-Für einen abweichenden Pfad APACHE_SMTP_FILE im Container setzen. Alternativ alle fünf Werte direkt als Umgebungsvariablen übergeben. Die gemeinsame Datei hat Vorrang. Port 587 erzwingt STARTTLS, Port 465 verwendet direkt TLS. Ein leeres Passwort deaktiviert den Mailversand. Die App verwendet noreply@emaz.de für SITE_DOMAIN emaz.de. MAIL_FROM überschreibt diese Vorgabe, falls der Anbieter einen anderen Absender verlangt.
-
 ## Weitere Variablen
 
 | Variable | Wert |
 | --- | --- |
 | PUBLIC_URL | Vollständige Browseradresse inklusive Unterverzeichnis und abschließendem Schrägstrich, z. B. https://example.org/apps/bier/ |
-| SMTP_URL | Nur als Rückfall ohne Datei und SMTP_HOST. Zugang im Format smtps://benutzer:passwort@mail.example.org:465 oder smtp://benutzer:passwort@mail.example.org:587/?requireTLS=true |
+| SMTP_URL | Zugang im Format smtps://benutzer:passwort@mail.example.org:465 oder smtp://benutzer:passwort@mail.example.org:587/?requireTLS=true |
 | MAIL_FROM | Beim Anbieter freigegebene Absenderadresse |
 | SEED_DEMO | Optional true für Beispieldaten bei leeren Sammlungen |
 
@@ -53,22 +30,46 @@ Vier Codes pro Adresse in 15 Minuten und 40 pro Netzwerkgegenstelle in zehn Minu
 
 ## SeaSpider
 
-Die App in SeaSpider als vertraulichen OIDC-Client registrieren. Die folgenden Werte sind ein Beispiel für eine Installation im Unterverzeichnis.
+### Produktion mit Platform
 
-| Feld | Beispiel |
+In SeaSpider als Administrator unter Anwendungen einen Client anlegen bzw. den vorhandenen bearbeiten.
+
+| Feld | Wert für die Standardinstanz |
 | --- | --- |
 | Name | Probier mein Bier |
-| SEASPIDER_CLIENT_ID | probier-mein-bier |
-| SEASPIDER_CLIENT_SECRET | Bei der Registrierung erzeugtes Geheimnis |
-| SEASPIDER_ISSUER | Exakte öffentliche HTTPS-Issuer-URL der SeaSpider-Instanz |
-| Redirect URI | https://example.org/apps/bier/api/auth/callback |
-| Lokale Redirect URI | http://127.0.0.1:3411/api/auth/callback |
+| Client-ID | probier-mein-bier |
+| Redirect URI | https://www.christian-woldt.de/probier-mein-bier/api/auth/callback |
 
-Die Rücksprungadresse ergibt sich aus PUBLIC_URL plus api/auth/callback. Den vollständigen Wert exakt registrieren. Der Proxy kann den Anwendungspfad entfernen oder unverändert weiterreichen. Die App muss den Issuer mit seinem öffentlichen Namen und gültigem TLS-Zertifikat erreichen können.
+Das erzeugte Client-Secret sicher speichern. Bestehende Secrets müssen nicht rotiert werden. In `~/src/docker/platform/.env.production` die folgenden Variablen einmal eintragen bzw. vorhandene Werte übernehmen. Die Client-ID wird von Platform für die Standardinstanz automatisch vorbelegt.
 
-SeaSpider benötigt Authorization Code, PKCE S256, client_secret_basic und die Scopes openid profile email seaspider. Die App prüft die UserInfo-Felder sub, application, role, email und email_verified. Für die zweite Stufe die Rolle user oder admin für diesen Client zuweisen. Beide haben hier dieselben Rechte. Die E-Mail-Stufe benötigt keine SeaSpider-Freigabe.
+```dotenv
+SEASPIDER_ISSUER=https://www.christian-woldt.de/seaspider
+PROBIER_MEIN_BIER_SEASPIDER_CLIENT_ID=probier-mein-bier
+PROBIER_MEIN_BIER_SEASPIDER_CLIENT_SECRET='DAS_TATSÄCHLICHE_CLIENT_SECRET'
+```
 
-Bei vorhandenem E-Mail-Konto erst per Code anmelden, dann „SeaSpider verknüpfen / anmelden“ auswählen. Die bestätigten Adressen müssen übereinstimmen. Ohne bestehendes Konto ist der direkte SeaSpider-Einstieg möglich. Eine erneute Anmeldung per Code gewährt immer nur die erste Stufe.
+Danach im Platform-Repo `./platform update probier-mein-bier` ausführen. Die bestehende SMTP-Konfiguration bleibt unverändert. Zugangsdaten gehören nicht ins App-Repository.
+
+Die Rücksprungadresse ergibt sich aus PUBLIC_URL plus api/auth/callback. Andere Instanzen müssen die jeweiligen Werte registrieren. Die App muss den Issuer mit seinem öffentlichen Namen und gültigem TLS-Zertifikat erreichen können.
+
+### Anmeldung und Registrierung
+
+- „Mit SeaSpider anmelden“ startet den OIDC-Flow mit PKCE S256, client_secret_basic, ES256-Signaturprüfung und den Scopes openid profile email seaspider.
+- „Bei SeaSpider registrieren“ öffnet die Registrierungsseite des zentralen Portals. Neue Accounts benötigen die Freigabe durch den SeaSpider-Administrator. Danach den Zugang für Probier mein Bier beantragen. Erst die Rolle user oder admin ermöglicht Stufe 2.
+- Bei vorhandenem E-Mail-Konto in Probier mein Bier zuerst per Code anmelden und anschließend „SeaSpider verknüpfen“ wählen. Die Adressen müssen übereinstimmen. Ohne bestehendes Konto wird beim ersten erfolgreichen SeaSpider-Login ein App-Profil angelegt.
+- Eine erneute Anmeldung per E-Mail-Code gewährt immer nur die erste Stufe.
+
+Eine fehlende oder ungültige SeaSpider-Konfiguration lässt den E-Mail-Login weiter funktionieren. Die Containerlogs zeigen unter seaspider_disabled die fehlenden Variablennamen ohne Geheimnisse.
+
+### Integrationstest
+
+Neben `npm test` gibt es einen optionalen Test gegen einen lokalen SeaSpider-Checkout (dessen npm-Abhängigkeiten müssen installiert sein).
+
+```bash
+SEASPIDER_REPO=/pfad/zu/seaspider TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:seaspider
+```
+
+Er verwendet zwei zufällige Testdatenbanken, prüft die zentrale Registrierung, Freigabe, OIDC-Anmeldung hinter einem Proxy mit /seaspider-Prefix sowie den Dashboard-Zugriff. Es werden keine echten E-Mails verschickt.
 
 ## Rechte
 

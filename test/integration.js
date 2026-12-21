@@ -131,3 +131,30 @@ test('Optionales Altprofil wird vor dem ersten Login übernommen', async (t) => 
     !JSON.stringify(await a.api('bootstrap')).includes('alt@example.org'),
   );
 });
+
+test('SeaSpider-Erstanmeldung, Wiederanmeldung und Mail-Stufe bleiben getrennt', async (t) => {
+  const s = await services(t),
+    { start, db } = await fixture(t);
+  const base = await start(s.env);
+  const a = browser(base, s);
+  const guest = await a.api('bootstrap');
+  assert.equal(guest.seaRegistrationUrl, s.env.SEASPIDER_ISSUER + '/register');
+  assert.equal((await fetch(guest.seaRegistrationUrl)).status, 200);
+  assert.equal(guest.seaEnabled, true);
+  await a.sea();
+  const first = await a.api('bootstrap');
+  assert.ok(first.currentUserId);
+  assert.equal(first.sea, true);
+  await a.api('dashboard');
+  await a.api('auth/logout', 200, {});
+  await a.sea();
+  assert.equal((await a.api('bootstrap')).currentUserId, first.currentUserId);
+  assert.equal(
+    await db.collection('users').countDocuments({ email: s.person.email }),
+    1,
+  );
+  await a.api('auth/logout', 200, {});
+  assert.equal(await a.login(s.person.email), first.currentUserId);
+  assert.equal((await a.api('bootstrap')).sea, false);
+  await a.api('dashboard', 403);
+});
