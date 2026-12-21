@@ -1,126 +1,44 @@
-# Probier mein Bier
+# Probier mein Bier · 0.5.0
 
-Kleines MVP für Hobbybrauer: Bier einstellen, tauschen/abholen/verschicken, blind bewerten und aus strukturiertem Feedback lernen.
+Hobbybrauer bieten ihre Sude zur Verkostung an. Andere vereinbaren Abholung oder Versand und schildern ihre Eindrücke, bevor sie die Urteile der übrigen Verkoster sehen. Der Brauer kann mehrere Sude derselben Rezeptreihe vergleichen.
 
-## Version 0.2
+[Projektvorstellung mit Screenshots](docs/PORTFOLIO.md) · [Betrieb und API](docs/BETRIEB.md)
 
-- MongoDB statt JSON-Datei
-- Übersicht aller eingestellten Biere
-- Abholort mit PLZ/Ort
-- Abholung und/oder Versand pro Bier
-- frei angebbare Versandkosten
-- Angabe, was der Brauer im Austausch erwartet
-- Anfrage „Will ich probieren“ mit gewünschter Übergabeart
-- Interessent kann sein eigenes Tauschangebot mitsenden
-- Anfrage annehmen oder ablehnen
-- vereinfachtes BJCP-Review mit 50 Punkten
-- Einzelreviews bleiben blind, bis der Interessent selbst bewertet hat
-- eigene Biere können verfügbar/nicht verfügbar geschaltet werden
+![Startseite der Demo](docs/bierregal.png)
 
-Bewertung: Aussehen 5, Aroma 10, Geschmack 20, Mundgefühl 5, Gesamteindruck 10 = 50 Punkte.
+## Schnellstart
 
-## Voraussetzungen
+Node.js 22 oder neuer und eine laufende MongoDB werden benötigt. Die Demo erwartet lokal Port 27017. Eine leere Datenbank erhält beim ersten Start drei Nutzer, drei Biere und eine angenommene Anfrage.
 
-- Node.js 20 oder neuer
-- laufende MongoDB
-
-Standardmäßig erwartet die App MongoDB unter:
-
-```text
-mongodb://127.0.0.1:27017
-```
-
-Die Datenbank heißt:
-
-```text
-probier_mein_bier
-```
-
-Beides kann über Umgebungsvariablen geändert werden:
-
-```bash
-MONGODB_URI=mongodb://127.0.0.1:27017 \
-MONGODB_DB=probier_mein_bier \
+```sh
+npm ci
+npm run build
 npm start
 ```
 
-## Installation und Start
+[Anwendung öffnen](http://127.0.0.1:3411/) · [Bereitschaft prüfen](http://127.0.0.1:3411/health/ready)
 
-```bash
-npm install
-npm start
-```
+Für die erste Verkostung unter „Meine Werkbank“ die offene Bewertung ausfüllen. Die Auswertung erscheint direkt nach dem Speichern. Zum Vergleich mehrerer Sude beim Einstellen denselben Wert in „Rezeptreihe“ verwenden.
 
-Dann öffnen:
+**Demobetrieb** · Eine Instanz verwendet ein festes Profil. Ohne Anmeldung und serverseitige Berechtigungsprüfung nur mit Testdaten in einem geschützten Umfeld einsetzen. Der Client übermittelt Benutzer-IDs. Die Blindbewertung gilt im normalen Bedienablauf, sie ist keine Zugriffskontrolle.
 
-```text
-http://localhost:3411
-```
+## Aktualisierung von 0.4
 
-Falls auch dieser Port belegt ist:
+Das vollständige Archiv in ein neues Projektverzeichnis entpacken oder den Änderungssatz im vorhandenen Projektverzeichnis entpacken. Lokale Umgebungsdateien und den bisherigen MongoDB-Datenbanknamen beibehalten. Die Dateien server.js und database.js im Projektstamm sind jetzt Übergangsdateien. Der Anwendungscode liegt in src. Bei bereits versionierten IDE-Dateien die Einträge mit git rm -r --cached --ignore-unmatch .idea aus dem Git-Index nehmen. Die lokale IDE-Konfiguration bleibt erhalten.
 
-```bash
-PORT=3412 npm start
-```
+Beim lokalen Start die drei Befehle oben ausführen. In Platform das Image neu bauen, die Instanz mit dem neuen Image neu erstellen und den Prüfpfad auf /health/ready kontrollieren. Ein Neustart des alten Images übernimmt den Code nicht. Vorhandene Dokumente bleiben verwendbar. Die Anwendung legt zusätzliche Indizes beim Start an und benötigt dafür entsprechende MongoDB-Rechte. Es gibt kein separates Migrationsskript.
 
-## Demo-Daten
+## Entwicklung und Qualität
 
-Beim ersten Start mit einer leeren Datenbank werden automatisch drei Demo-Brauer und drei Biere angelegt.
+| Befehl | Zweck |
+| --- | --- |
+| npm run typecheck | Typprüfung ohne Ausgabe |
+| npm run test:unit | Konfiguration und Sensorik ohne Datenbank |
+| npm test | Unit-, Routing- und Integrationstests mit MongoDB |
+| npx playwright install chromium | Browser einmalig installieren |
+| npm run test:e2e | Zwei Demo-Instanzen mit gemeinsamem Testbestand in Chromium |
+| npm run dev | Einmal kompilieren und kompilierten Server beobachten |
 
-Der aktive Demo-Nutzer ist `Christian` (`u1`). Eine Anfrage für `Isar Lager` ist bereits angenommen. Unter **Meine Werkbank** kann deshalb sofort ein Blind-Review geschrieben werden.
+Bei laufender Entwicklung in einem zweiten Terminal npx tsc --watch ausführen. Die Tests verwenden TEST_MONGODB_URI aus der Prozessumgebung oder localhost auf Port 27017. Sie erzeugen und entfernen eigene Datenbanken mit zufälligen Namen und dem Präfix pmb_test_. Eine separate lokale Testinstanz verwenden. CHROMIUM_PATH kann auf ein vorhandenes Browserprogramm zeigen. Mit PORTFOLIO=1 im Prozess aktualisiert der Browsertest die beiden Screenshots.
 
-Die Seed-Daten liegen in:
-
-```text
-data/seed.json
-```
-
-Bereits vorhandene MongoDB-Daten werden beim Start nicht überschrieben.
-
-## Collections
-
-```text
-users
-beers
-requests
-reviews
-```
-
-## Struktur
-
-```text
-probier-mein-bier/
-├── data/
-│   └── seed.json
-├── public/
-│   ├── app.js
-│   ├── index.html
-│   └── styles.css
-├── database.js
-├── package.json
-├── README.md
-└── server.js
-```
-
-## Konfiguration
-
-| Variable | Standard | Bedeutung |
-|---|---|---|
-| `PORT` | `3411` | HTTP-Port der App |
-| `MONGODB_URI` | `mongodb://127.0.0.1:27017` | MongoDB-Verbindung |
-| `MONGODB_DB` | `probier_mein_bier` | Datenbankname |
-| `CURRENT_USER_ID` | `u1` | aktiver Demo-Nutzer |
-
-## Bewusst noch nicht enthalten
-
-- Registrierung/Login
-- vollständige Adresse öffentlich anzeigen
-- Chat
-- Zahlungsabwicklung
-- Versandlabel/Tracking
-- Bilderupload
-- Entfernungssuche
-- Review-Credits
-- Bier-Versionierung
-
-Der Schwerpunkt bleibt: **Bier einstellen → anfragen → übergeben → blind bewerten → Feedback sehen.**
+Der GitHub-Actions-Workflow führt Tests und Image-Build bei Push und Pull Request aus. Die Tests benötigen keine laufende Anwendungsinstanz.

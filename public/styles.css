@@ -1021,3 +1021,11 @@ dialog h3 {
   .actions .btn { text-align: center; }
   dialog .dialog-inner { padding: 23px; }
 }
+
+.sensory {padding:clamp(8px,2vw,22px);background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+.sensory svg {width:100%;max-width:440px;display:block;margin:auto}
+.sensory table {width:100%;border-collapse:collapse;font:clamp(11px,3vw,15px) var(--sans);margin:1rem 0;font-variant-numeric:tabular-nums}
+.sensory th,.sensory td {padding:8px 2px;text-align:right;border-bottom:1px solid var(--line)}
+.sensory th:first-child {text-align:left}
+.pager {display:flex;align-items:center;justify-content:center;gap:14px;margin:24px auto}
+form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}

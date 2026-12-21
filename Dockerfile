@@ -1,18 +1,19 @@
-FROM node:22-bookworm-slim
-
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
+COPY package*.json tsconfig.json ./
+RUN npm ci
+COPY src ./src
+RUN npm run build && npm prune --omit=dev
 
-ENV NODE_ENV=production
-ENV PORT=3411
-
-COPY package*.json ./
-RUN npm install --omit=dev && npm cache clean --force
-
-COPY . .
-
+FROM node:22-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production PORT=3411
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY public ./public
+COPY data/seed.json ./data/seed.json
+COPY package.json ./
+USER node
 EXPOSE 3411
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3411/api/bootstrap').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
-
-CMD ["npm", "start"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health/ready',{signal:AbortSignal.timeout(3500)}).then(async r=>{console.log(r.status,await r.text());process.exitCode=r.ok?0:1}).catch(e=>{console.error(e.name,e.cause?.code);process.exitCode=1})"
+CMD ["node","dist/server.js"]

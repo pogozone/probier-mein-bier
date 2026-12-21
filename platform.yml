@@ -3,7 +3,7 @@ manifestVersion: "1"
 app:
   name: probier-mein-bier
   displayName: "Probier mein Bier"
-  version: "0.2.0"
+  version: "0.5.0"
 
 docker:
   dockerfile: Dockerfile
@@ -12,7 +12,7 @@ docker:
 runtime:
   type: node
   port: 3411
-  healthcheck: /api/bootstrap
+  healthcheck: /health/ready
 
 database:
   type: mongodb

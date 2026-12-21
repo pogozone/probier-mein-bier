@@ -1,0 +1,87 @@
+import http from 'node:http';
+import { MongoError, MongoServerError } from 'mongodb';
+import { client, initialize, ping } from './database';
+import { config } from './config';
+import { HttpError, send, serve } from './http';
+import { route } from './routes';
+let ready = false,
+  stopping = false;
+function log(event: string, error?: unknown) {
+  console.log(
+    JSON.stringify({
+      time: new Date().toISOString(),
+      event,
+      port: config.port,
+      error: error instanceof Error ? error.name : undefined,
+      code: (error as NodeJS.ErrnoException)?.code,
+    }),
+  );
+}
+async function connect() {
+  while (!stopping && !ready) {
+    try {
+      await initialize();
+      ready = true;
+      log('database_ready');
+    } catch (error) {
+      log('database_init_failed', error);
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+}
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || '/', 'http://localhost');
+    if (req.method === 'GET' && url.pathname === '/health/live')
+      return send(res, 200, { status: 'live' });
+    if (req.method === 'GET' && url.pathname === '/health/ready') {
+      if (!ready)
+        throw new HttpError(
+          503,
+          'MongoDB wird initialisiert. Serverprotokoll prüfen.',
+        );
+      await ping();
+      return send(res, 200, { status: 'ready', mongodb: 'ok' });
+    }
+    if (url.pathname.startsWith('/api/')) {
+      if (!ready)
+        throw new HttpError(
+          503,
+          'MongoDB ist noch nicht bereit. Bitte erneut versuchen.',
+        );
+      return await route(req, res, url);
+    }
+    if (req.method === 'GET' && (await serve(res, url.pathname))) return;
+    throw new HttpError(404, 'Nicht gefunden.');
+  } catch (error) {
+    if (error instanceof HttpError)
+      return send(res, error.status, { error: error.message });
+    if (error instanceof MongoServerError && error.code === 11000)
+      return send(res, 409, { error: 'Eintrag bereits vorhanden.' });
+    log('request_failed', error);
+    if (error instanceof MongoError)
+      return send(res, 503, {
+        error:
+          'MongoDB nicht verfügbar. Verbindung und Serverprotokoll prüfen.',
+      });
+    send(res, 500, { error: 'Interner Serverfehler.' });
+  }
+});
+server.on('error', (error) => {
+  log('listen_failed', error);
+  process.exit(1);
+});
+server.listen(config.port, () => {
+  log('listening');
+  void connect();
+});
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.once(signal, () => {
+    stopping = true;
+    ready = false;
+    server.close(async () => {
+      await client.close();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 8000).unref();
+  });

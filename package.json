@@ -1,16 +1,27 @@
 {
   "name": "probier-mein-bier",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Probier mein Bier – kleines MVP für Biertausch und strukturiertes Homebrew-Feedback",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node dist/server.js",
+    "dev": "npm run build && node --watch dist/server.js",
+    "build": "tsc",
+    "test": "npm run build && node --test test/unit.js test/integration.js test/routes.test.js",
+    "test:e2e": "npm run build && node --test test/browser.js",
+    "test:unit": "npm run build && node --test test/unit.js",
+    "typecheck": "tsc --noEmit"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "mongodb": "^6.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
   }
 }

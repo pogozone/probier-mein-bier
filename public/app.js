@@ -20,15 +20,32 @@ async function api(url, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options
   });
-  const body = await response.json().catch(() => ({}));
+  const body = await response.json().catch(() => {throw Error('Keine JSON-Antwort vom Server (HTTP '+response.status+').')});
   if (!response.ok) throw new Error(body.error || 'Fehler');
   return body;
 }
 
-async function load() {
-  state.data = await api('/api/bootstrap');
+async function load(page=state.data?.page||1) {
+  state.data = await api('/api/bootstrap?page='+page);
   state.currentUserId = state.data.currentUserId;
   render();
+}
+
+function onSubmit(form,handler){
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(form.dataset.busy)return;
+    form.dataset.busy='1';
+    form.querySelector('[role=alert]')?.remove();
+    try{await handler(event)}
+    catch(error){
+      const alert=document.createElement('div');
+      alert.setAttribute('role','alert');
+      alert.textContent=error.message;
+      form.append(alert);
+      alert.scrollIntoView({block:'nearest'});
+    }finally{delete form.dataset.busy}
+  });
 }
 
 function flash(message) {
@@ -95,13 +112,17 @@ function beerCard(item) {
 }
 
 function renderMarket() {
-  const beers = state.data.beers;
+  const beers = state.data.marketIds.map(beer);
   const availableCount = beers.filter(item => item.available).length;
   app.innerHTML = `<div class="view-head">
     <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
-    <p>${beers.length} Biere insgesamt, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
+    <p>${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
   </div>
-  <div class="grid">${beers.length ? beers.map(beerCard).join('') : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>`;
+  <div class="grid">${beers.length ? beers.map(beerCard).join('') : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>
+  <nav class="pager" aria-label="Bierregal">
+  ${state.data.page>1?'<button class="btn secondary" data-page="-1">Zurück</button>':''}
+  Seite ${state.data.page}
+  ${state.data.hasNext?'<button class="btn" data-page="1">Weiter</button>':''}</nav>`;
 }
 
 function requestDescription(request) {
@@ -113,7 +134,7 @@ function renderMine() {
   const mine = state.data.beers.filter(item => item.ownerId === state.currentUserId);
   const incoming = state.data.requests.filter(request => mine.some(item => item.id === request.beerId));
   const myAccepted = state.data.requests.filter(request =>
-    request.requesterId === state.currentUserId && request.status === 'accepted' && !reviewForRequest(request.id)
+    request.requesterId === state.currentUserId && request.status === 'accepted' && beer(request.beerId) && !reviewForRequest(request.id)
   );
 
   app.innerHTML = `<div class="view-head">
@@ -159,6 +180,11 @@ function renderNew() {
       <label>Name<input name="name" required placeholder="z. B. Hopfenhieb"></label>
       <label>Bierstil<input name="style" required placeholder="z. B. Hazy IPA"></label>
     </div>
+    <div class="three-col">
+      <label>Rezeptreihe<input name="recipeKey" placeholder="z. B. Melonaut"></label>
+      <label>Stilziel · gewünschte Aromen<input name="styleTarget" placeholder="z. B. Melone, Zitrus"></label>
+    </div>
+    <p class="small">Optional. Gleiche Rezeptreihe verbindet deine Sude. Das Stilziel wird Verkostern erst nach dem Bewerten angezeigt.</p>
     <div class="three-col">
       <label>Braudatum<input type="date" name="brewDate"></label>
       <label>PLZ<input name="postalCode" required inputmode="numeric" value="${esc(currentUser.postalCode || '')}" placeholder="80803"></label>
@@ -207,7 +233,7 @@ function renderNew() {
   shippingToggle.addEventListener('change', syncShipping);
   syncShipping();
 
-  document.querySelector('#beerForm').addEventListener('submit', submitBeer);
+  onSubmit(document.querySelector('#beerForm'), submitBeer);
 }
 
 async function submitBeer(event) {
@@ -218,7 +244,7 @@ async function submitBeer(event) {
     body: JSON.stringify({
       ownerId: state.currentUserId,
       name: fd.get('name'),
-      style: fd.get('style'),
+      style: fd.get('style'),recipeKey:fd.get('recipeKey'),styleTarget:fd.get('styleTarget'),
       brewDate: fd.get('brewDate'),
       postalCode: fd.get('postalCode'),
       city: fd.get('city'),
@@ -260,7 +286,7 @@ function openRequest(beerId) {
   </div>`;
   dialog.showModal();
 
-  document.querySelector('#requestForm').addEventListener('submit', async event => {
+  onSubmit(document.querySelector('#requestForm'), async event => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
     await api('/api/requests', {
@@ -284,12 +310,14 @@ async function openDetail(beerId) {
   const item = detail.beer;
 
   dialog.innerHTML = `<div class="dialog-inner">
-    <div class="kicker">${esc(item.owner.name)} · ${esc(item.style)}</div>
+    <div class="kicker">${esc(item.owner?.name)} · ${esc(item.style)}</div>
     <h2>${esc(item.name)}</h2>
     ${tags(item)}
     <p>${esc(item.description || 'Noch keine Beschreibung.')}</p>
     ${offerFacts(item)}
     <h3>${item.ratingsHidden ? 'Bewertungen noch blind' : (item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} Review${item.reviewCount === 1 ? '' : 's'}` : 'Noch keine Reviews')}</h3>
+    ${sensoryHtml(detail.sensory,detail.reviews,item.styleTarget)}
+    ${historyHtml(detail.history)}
     ${detail.reviews.length ? detail.reviews.map(reviewHtml).join('') : ''}
     ${detail.reviewsHidden ? '<div class="empty">Punktzahlen und Einzelbewertungen bleiben blind, bis du dieses Bier selbst bewertet hast.</div>' : ''}
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div>
@@ -308,6 +336,7 @@ function reviewHtml(review) {
       <div>Mundgefühl<b>${review.mouthfeel}/5</b></div>
       <div>Gesamt<b>${review.overall}/10</b></div>
     </div>
+    ${Object.entries({appearance:'Aussehen',aroma:'Aroma',flavor:'Geschmack',mouthfeel:'Mundgefühl'}).map(([key,title])=>review.notes?.[key]?`<p><b>${title}</b> ${esc(review.notes[key])}</p>`:'').join('')}
     ${review.notes?.overall ? `<p>${esc(review.notes.overall)}</p>` : ''}
     ${review.notes?.nextBatch ? `<div class="next-batch"><b>Beim nächsten Sud:</b><br>${esc(review.notes.nextBatch)}</div>` : ''}
   </div>`;
@@ -328,13 +357,15 @@ function openReview(requestId) {
       ${field('flavor', 'Geschmack', 20)}
       ${field('mouthfeel', 'Mundgefühl', 5)}
       ${field('overall', 'Gesamteindruck', 10)}
+      <label>Aromen, durch Komma getrennt<input name="descriptors" placeholder="Pfirsich, Honig, Zitrus"></label>
+      <label>Vermutete Bierfehler, durch Komma getrennt<input name="faults" placeholder="Optional"></label>
       <label>Was würdest du beim nächsten Sud ändern?<textarea name="nextBatch"></textarea></label>
       <div class="actions"><button class="btn acid">Review abschicken</button><button class="btn secondary" type="button" data-close>Abbrechen</button></div>
     </form>
   </div>`;
   dialog.showModal();
 
-  document.querySelector('#reviewForm').addEventListener('submit', async event => {
+  onSubmit(document.querySelector('#reviewForm'), async event => {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
     const payload = {
@@ -351,6 +382,7 @@ function openReview(requestId) {
         flavor: fd.get('note_flavor'),
         mouthfeel: fd.get('note_mouthfeel'),
         overall: fd.get('note_overall'),
+        descriptors:fd.get('descriptors'),faults:fd.get('faults'),
         nextBatch: fd.get('nextBatch')
       }
     };
@@ -358,7 +390,7 @@ function openReview(requestId) {
     dialog.close();
     flash('Review gespeichert. Jetzt sind die anderen sichtbar.');
     await load();
-    openDetail(request.beerId);
+    await openDetail(request.beerId);
   });
 }
 
@@ -374,10 +406,11 @@ document.addEventListener('click', async event => {
   if (!target) return;
 
   try {
+    if(target.dataset.page){await load(state.data.page+Number(target.dataset.page));return setView('market')}
     if (target.dataset.view) return setView(target.dataset.view);
     if (target.dataset.close !== undefined) return dialog.close();
     if (target.dataset.request) return openRequest(target.dataset.request);
-    if (target.dataset.detail) return openDetail(target.dataset.detail);
+    if (target.dataset.detail) return await openDetail(target.dataset.detail);
     if (target.dataset.review) return openReview(target.dataset.review);
 
     if (target.dataset.status) {
@@ -386,7 +419,7 @@ document.addEventListener('click', async event => {
         body: JSON.stringify({ status: target.dataset.value })
       });
       flash(target.dataset.value === 'accepted' ? 'Anfrage angenommen.' : 'Anfrage abgelehnt.');
-      return load();
+      return await load();
     }
 
     if (target.dataset.toggle) {
@@ -395,7 +428,7 @@ document.addEventListener('click', async event => {
         body: JSON.stringify({ available: target.dataset.next === 'true' })
       });
       flash('Verfügbarkeit geändert.');
-      return load();
+      return await load();
     }
   } catch (error) {
     flash(error.message);
