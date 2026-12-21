@@ -9,9 +9,20 @@ function accountBar() {
 }
 function loginBox(next) {
   const d = state.data;
+  const emailForm = `
+    <form id="login">
+      <label>E-Mail-Adresse
+        <input type="email" name="email" required autocomplete="email" aria-describedby="login-email-help">
+      </label>
+      <p class="small" id="login-email-help">Gib deine E-Mail-Adresse ein. Wir schicken dir einen sechsstelligen Anmeldecode. Gib ihn anschließend hier ein. Du brauchst kein Passwort.</p>
+      <button class="btn" type="submit">Anmeldecode per E-Mail senden</button>
+    </form>`;
+  const unavailable = d.seaEnabled
+    ? 'Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Du kannst dich mit SeaSpider anmelden.'
+    : 'Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Bitte versuche es später erneut.';
   dialog.innerHTML = `<div class="dialog-inner"><h2>Anmelden</h2>
- ${d.mailEnabled ? `<form id="login"><label>E-Mail-Adresse<input type="email" name="email" required autocomplete="email"></label><p class="small">Beim ersten Mal entsteht automatisch dein Konto. Du bleibst 30 Tage angemeldet.</p><button class="btn">Code anfordern</button></form>` : '<p>E-Mail-Versand noch nicht eingerichtet.</p>'}
- <div class="actions">${d.seaEnabled ? '<button class="btn secondary" data-sea>Mit SeaSpider anmelden</button>' : ''}<button class="btn secondary" data-close>Schließen</button></div></div>`;
+    ${d.mailEnabled ? emailForm : `<p>${unavailable}</p>`}
+    <div class="actions">${d.seaEnabled ? '<button class="btn secondary" data-sea>Mit SeaSpider anmelden</button>' : ''}<button class="btn secondary" data-close>Schließen</button></div></div>`;
   dialog.showModal();
   const form = document.querySelector('#login');
   if (!form) return;
@@ -19,7 +30,14 @@ function loginBox(next) {
     const values = Object.fromEntries(new FormData(form));
     if (values.email) {
       await api('auth/pin', { method: 'POST', body: JSON.stringify(values) });
-      form.innerHTML = `<label>Code aus deiner E-Mail<input autocomplete="one-time-code" name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label><p>10 Minuten gültig. Bitte bei Bedarf auch im Spam-Ordner nachsehen.</p><button class="btn">Anmelden</button> <button type="button" class="btn secondary" id="again">Neuen Code anfordern</button>`;
+      form.innerHTML = `
+        <p>Wir haben einen sechsstelligen Anmeldecode an <strong>${esc(values.email)}</strong> geschickt.</p>
+        <label>Anmeldecode aus der E-Mail
+          <input autocomplete="one-time-code" name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required aria-describedby="login-pin-help">
+        </label>
+        <p class="small" id="login-pin-help">Gib den Code hier ein und klicke auf „Mit Code anmelden“. Er gilt 10 Minuten. Falls du keine E-Mail findest, schau auch im Spam-Ordner nach.</p>
+        <button class="btn" type="submit">Mit Code anmelden</button>
+        <button type="button" class="btn secondary" id="again">E-Mail-Adresse ändern oder neuen Code senden</button>`;
       form.elements.pin.focus();
       form.querySelector('#again').onclick = () => loginBox(next);
     } else {
