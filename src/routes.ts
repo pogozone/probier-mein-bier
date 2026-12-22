@@ -3,7 +3,7 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { send, parseBody, HttpError } from "./http";
 import { actor, auth, notify } from "./auth";
 import { base } from "./config";
-import { beers, requests, reviews } from "./database";
+import { beers, requests, reviews, users } from "./database";
 import { catalog } from "./catalog";
 import { withBeerLock, deleteBeer } from "./beer-lifecycle";
 import { adminRoute } from "./admin";
@@ -42,6 +42,43 @@ export async function route(
   const { bootstrap, card, detail, dashboard } = catalog(who);
   if (req.method !== "GET" && !who.id)
     throw new HttpError(401, "Bitte anmelden.");
+  if (url.pathname === "/api/profile" && req.method === "PATCH") {
+    const body = await parseBody(req, 8192);
+    const allowed = [
+      "name",
+      "street",
+      "houseNumber",
+      "postalCode",
+      "city",
+      "country",
+    ];
+    if (Object.keys(body).some((k) => !allowed.includes(k)))
+      throw new HttpError(400, "Unzulässiges Profilfeld.");
+    const field = (key: string, max: number, required = false) => {
+      const value = body[key];
+      if (
+        typeof value !== "string" ||
+        value.trim().length > max ||
+        (required && !value.trim()) ||
+        /[\x00-\x1f\x7f]/.test(value)
+      )
+        throw new HttpError(400, "Ungültiges Profilfeld: " + key);
+      return value.trim();
+    };
+    const name = field("name", 60, true);
+    const address = {
+      street: field("street", 120),
+      houseNumber: field("houseNumber", 30),
+      postalCode: field("postalCode", 30),
+      city: field("city", 120),
+      country: field("country", 100),
+    };
+    await users.updateOne(
+      { id: who.id, suspendedAt: { $exists: false } },
+      { $set: { name, address } },
+    );
+    return send(res, 200, { ok: true });
+  }
   if (req.method === "GET" && url.pathname === "/api/dashboard") {
     if (!who.sea) throw new HttpError(403, "SeaSpider-Anmeldung erforderlich.");
     return send(res, 200, await dashboard());

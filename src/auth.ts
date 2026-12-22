@@ -40,6 +40,7 @@ const flows = db.collection<{
   nonce: string;
   verifier: string;
   session: string;
+  conversion?: boolean;
   expires: Date;
 }>("flows");
 const prefix = "pmb_" + hash(base.href).slice(0, 12) + "_";
@@ -252,7 +253,8 @@ export async function auth(
         claims.application !== clientId ||
         !["admin", "user"].includes(String(claims.role)) ||
         claims.email_verified !== true ||
-        !claims.email
+        !claims.email ||
+        (flow.conversion && claims.role !== "user")
       )
         throw Error();
       const identity = JSON.stringify([issuer, claims.sub]),
@@ -313,6 +315,126 @@ export async function auth(
     return send(res, 200, { ok: true });
   }
   const ip = req.socket.remoteAddress || "unknown";
+  if (action === "convert") {
+    if (!who.id) throw new HttpError(401, "Bitte anmelden.");
+    if (!seaEnabled || clientId !== "probier-mein-bier")
+      throw new HttpError(
+        503,
+        "Die Kontoumwandlung ist momentan nicht verfügbar.",
+      );
+    if (who.sea) throw new HttpError(409, "Du hast bereits ein Konto.");
+    await throttle("convert:" + who.id, 5, 600);
+    const own = await users.findOne({
+      id: who.id,
+      suspendedAt: { $exists: false },
+    });
+    if (!own?.email || own.identity)
+      throw new HttpError(
+        409,
+        "Für diese E-Mail-Adresse besteht bereits ein Konto. Bitte mit dem bestehenden Konto anmelden.",
+      );
+    const body = await parseBody(req, 4096);
+    const username =
+      typeof body.username === "string" ? body.username.trim() : "";
+    const password = body.password;
+    if (!/^[a-zA-Z0-9._-]{2,64}$/.test(username))
+      throw new HttpError(
+        400,
+        "Der Benutzername muss 2 bis 64 Buchstaben, Ziffern, Punkte, Unterstriche oder Bindestriche enthalten.",
+      );
+    if (
+      typeof password !== "string" ||
+      [...password].length < 15 ||
+      [...password].length > 128 ||
+      password !== body.confirmation
+    )
+      throw new HttpError(
+        400,
+        "Das Kennwort muss 15 bis 128 Zeichen enthalten und die Bestätigung muss übereinstimmen.",
+      );
+    try {
+      const { oidc, cfg } = await provider();
+      if (!cfg.serverMetadata().pushed_authorization_request_endpoint)
+        throw new HttpError(
+          503,
+          "Die Kontoumwandlung ist momentan nicht verfügbar.",
+        );
+      const verifier = oidc.randomPKCECodeVerifier(),
+        nonce = oidc.randomNonce(),
+        state = oidc.randomState(),
+        token = random();
+      const challenge = await oidc.calculatePKCECodeChallenge(verifier);
+      const response = await fetch(
+        issuer.replace(/\/+$/, "") + "/api/account-conversion",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization:
+              "Basic " +
+              Buffer.from(clientId + ":" + secret).toString("base64"),
+          },
+          body: JSON.stringify({
+            email: own.email,
+            username,
+            password,
+            state,
+            challenge,
+          }),
+        },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 409)
+        throw new HttpError(
+          409,
+          "E-Mail-Adresse oder Benutzername ist bereits registriert. Vermutlich besteht bereits ein Konto. Melde dich mit diesem an oder wähle einen anderen Benutzernamen.",
+        );
+      if (response.status === 400)
+        throw new HttpError(
+          400,
+          "Das Kennwort ist zu leicht zu erraten oder die Eingaben sind ungültig. Bitte wähle eine lange, einzigartige Passphrase.",
+        );
+      if (
+        !response.ok ||
+        typeof result.ticket !== "string" ||
+        !/^[a-zA-Z0-9_-]{43}$/.test(result.ticket)
+      )
+        throw new HttpError(
+          503,
+          "Die Kontoumwandlung konnte nicht abgeschlossen werden. Bitte erneut versuchen.",
+        );
+      const target = await oidc.buildAuthorizationUrlWithPAR(cfg, {
+        redirect_uri: callback,
+        scope: "openid profile email seaspider",
+        state,
+        nonce,
+        code_challenge_method: "S256",
+        code_challenge: challenge,
+        prompt: "login",
+        login_hint: "pmb-convert:" + result.ticket,
+      });
+      await flows.insertOne({
+        _id: hash(token),
+        state,
+        nonce,
+        verifier,
+        session: hash(read(req, "sid")),
+        conversion: true,
+        expires: later(600),
+      });
+      cookie(res, "flow", token, 600);
+      return send(res, 200, { url: target.href });
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      logSeaFailure("conversion", error);
+      throw new HttpError(
+        503,
+        "Die Kontoumwandlung konnte nicht abgeschlossen werden. Bitte erneut versuchen.",
+      );
+    }
+  }
   if (action === "sea" && seaEnabled) {
     await throttle("oidc" + ip, 60, 600);
     try {

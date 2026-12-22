@@ -13,6 +13,32 @@ test("Administration: SeaSpider-Rolle, Listen, Filter, Datenschutz, Moderation, 
     admin = browser(base, s);
   const ownerId = await owner.login("owner@example.org");
   const reviewerId = await reviewer.login("a@example.org");
+  const privateProfile = {
+    name: "Privater Anzeigename",
+    street: "SECRET_PROFILE_ADDRESS",
+    houseNumber: "7",
+    postalCode: "80000",
+    city: "München",
+    country: "Deutschland",
+  };
+  await guest.api("profile", 401, privateProfile, "PATCH");
+  await owner.api("profile", 200, privateProfile, "PATCH");
+  assert.equal(
+    (await owner.api("bootstrap")).myProfile.address.street,
+    privateProfile.street,
+  );
+  await owner.api(
+    "profile",
+    400,
+    { ...privateProfile, email: "bad@example.org" },
+    "PATCH",
+  );
+  assert.equal((await owner.api("bootstrap")).myEmail, "owner@example.org");
+  assert.ok(
+    !JSON.stringify(await reviewer.api("bootstrap")).includes(
+      privateProfile.street,
+    ),
+  );
   await guest.api("admin/users", 401);
   await owner.api("admin/users", 403);
   await reviewer.sea();
@@ -24,6 +50,12 @@ test("Administration: SeaSpider-Rolle, Listen, Filter, Datenschutz, Moderation, 
   await admin.sea();
   const bootstrap = await admin.api("bootstrap");
   assert.equal(bootstrap.admin, true);
+  assert.ok(!JSON.stringify(bootstrap).includes(privateProfile.street));
+  assert.ok(
+    !JSON.stringify(await admin.api("admin/users")).includes(
+      privateProfile.street,
+    ),
+  );
   const beer = await owner.api("beers", 201, {
     name: "Admin [Test]",
     style: "Pils",
@@ -45,20 +77,18 @@ test("Administration: SeaSpider-Rolle, Listen, Filter, Datenschutz, Moderation, 
     shippingCountry: "Deutschland",
   });
   // Additional private fields must never leak in the admin API, including unanticipated fields.
-  await db
-    .collection("requests")
-    .updateOne(
-      { id: q.id },
-      {
-        $set: {
-          pickupNote: "SECRET_PICKUP",
-          pickupReply: "SECRET_REPLY",
-          declineMessage: "SECRET_DECLINE",
-          message: "SECRET_MESSAGE",
-          futureContactField: "SECRET_FUTURE",
-        },
+  await db.collection("requests").updateOne(
+    { id: q.id },
+    {
+      $set: {
+        pickupNote: "SECRET_PICKUP",
+        pickupReply: "SECRET_REPLY",
+        declineMessage: "SECRET_DECLINE",
+        message: "SECRET_MESSAGE",
+        futureContactField: "SECRET_FUTURE",
       },
-    );
+    },
+  );
   await owner.api("requests/" + q.id, 200, { status: "shipped" }, "PATCH");
   const review = await reviewer.api("reviews", 201, {
     requestId: q.id,
@@ -116,14 +146,12 @@ test("Administration: SeaSpider-Rolle, Listen, Filter, Datenschutz, Moderation, 
   assert.equal(status.database, "ok");
   assert.equal(status.storage.status, "ok");
   assert.equal(status.mailConfigured, true);
-  await db
-    .collection("mailEvents")
-    .insertOne({
-      event: "notification_failed",
-      code: "ECONNECTION",
-      at: new Date(),
-      recipient: "SECRET_RECIPIENT",
-    });
+  await db.collection("mailEvents").insertOne({
+    event: "notification_failed",
+    code: "ECONNECTION",
+    at: new Date(),
+    recipient: "SECRET_RECIPIENT",
+  });
   const sys = await admin.api("admin/system");
   assert.equal(sys.failureCount, 1);
   assert.ok(!JSON.stringify(sys).includes("SECRET_RECIPIENT"));

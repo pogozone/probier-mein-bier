@@ -2,8 +2,8 @@ function accountBar() {
   const d = state.data;
   const bar = document.querySelector('#account');
   bar.innerHTML = d.currentUserId
-    ? `<span>${esc(user(d.currentUserId)?.name)} · ${d.sea ? 'SeaSpider' : 'E-Mail'}</span>
- ${d.sea ? '<button class="btn secondary" data-dashboard>Dashboard</button>' : d.seaEnabled ? '<button class="btn secondary" data-sea>SeaSpider verknüpfen</button>' : ''}
+    ? `<span>${esc(user(d.currentUserId)?.name)} · ${d.sea ? 'Konto' : 'E-Mail'}</span>
+ ${d.sea ? '<button class="btn secondary" data-dashboard>Dashboard</button>' : ''}
  <button class="btn secondary" data-logout>Abmelden</button>`
     : '<button class="btn" data-login>Anmelden</button>';
 }
@@ -18,18 +18,17 @@ function loginBox(next) {
       <button class="btn" type="submit">Anmeldecode per E-Mail senden</button>
     </form>`;
   const unavailable = d.seaEnabled
-    ? 'Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Du kannst dich mit SeaSpider anmelden.'
+    ? 'Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Du kannst dich mit deinem Konto anmelden.'
     : 'Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Bitte versuche es später erneut.';
   dialog.innerHTML = `<div class="dialog-inner"><h2>Anmelden</h2>
     ${d.mailEnabled ? emailForm : `<p>${unavailable}</p>`}
     ${
       d.seaEnabled
-        ? `<hr><h3>SeaSpider</h3>
-      <p class="small">Mit einem für Probier mein Bier freigegebenen SeaSpider-Konto erhältst du zusätzlich Zugriff auf alle Bewertungen und das Dashboard.</p>
-      <div class="actions"><button class="btn secondary" data-sea>Mit SeaSpider anmelden</button>
-      <a class="btn secondary" href="${esc(d.seaRegistrationUrl)}" target="_blank" rel="noopener noreferrer">Bei SeaSpider registrieren</a></div>
-      <p class="small">Ein neues SeaSpider-Konto und der App-Zugang müssen freigegeben werden. Verwende danach hier „Mit SeaSpider anmelden“. Hast du bereits ein E-Mail-Konto in dieser App, melde dich zuerst per Code an und verknüpfe anschließend SeaSpider.</p>`
-        : '<p class="small">SeaSpider ist momentan nicht eingerichtet.</p>'
+        ? `<hr><h3>Mit Konto anmelden</h3>
+      <p class="small">Mit einem für Probier mein Bier freigegebenen Konto erhältst du zusätzlich Zugriff auf alle Bewertungen und das Dashboard.</p>
+      <div class="actions"><button class="btn secondary" data-sea>Mit Konto anmelden</button></div>
+      <p class="small">Du hast noch kein Konto? Melde dich zunächst per E-Mail an. Unter „Meine Daten“ kannst du deinen Zugang in ein Konto umwandeln.</p>`
+        : '<p class="small">Die Anmeldung mit Konto ist momentan nicht verfügbar.</p>'
     }
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div></div>`;
   dialog.showModal();
@@ -75,12 +74,14 @@ function resumeLogin() {
   sessionStorage.removeItem(API_BASE.href);
   if (status === 'ok') {
     if (next?.request && beer(next.request)) openRequest(next.request);
-    else if (next?.view) setView(next.view);
-    else flash('Mit SeaSpider angemeldet.');
+    else if (next?.view) {
+      if (next.profile) state.workbenchTab = 'profile';
+      setView(next.view);
+    } else flash('Mit Konto angemeldet.');
     return;
   }
   const messages = {
-    link: 'Wenn du hier bereits ein E-Mail-Konto hast, melde dich per Anmeldecode an. Wähle anschließend „SeaSpider verknüpfen“. Die beiden E-Mail-Adressen müssen übereinstimmen.',
+    link: 'Wenn du hier bereits ein E-Mail-Konto hast, melde dich per Anmeldecode an. Wähle in „Meine Daten“ die Anmeldung mit deinem bestehenden Konto. Die beiden E-Mail-Adressen müssen übereinstimmen.',
     permission:
       'Dein SeaSpider-Konto benötigt eine Freigabe für Probier mein Bier. Beantrage den Zugriff in SeaSpider.',
     state: 'Anmeldung abgelaufen. Bitte erneut starten.',
@@ -122,4 +123,56 @@ async function showDashboard() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
   app.scrollIntoView();
+}
+
+function profileHtml() {
+  const d = state.data,
+    profile = d.myProfile || {},
+    address = profile.address || {};
+  const field = (key, label, max, autocomplete) =>
+    `<label>${label}<input name="${key}" maxlength="${max}" autocomplete="${autocomplete}" value="${esc(address[key] || '')}"></label>`;
+  return `<div class="panel"><form id="profileForm"><label>E-Mail-Adresse<input readonly type="email" value="${esc(d.myEmail || '')}"></label>
+  <label>Anzeigename<input required name="name" maxlength="60" autocomplete="nickname" value="${esc(profile.name || '')}"></label>
+  <fieldset><legend>Adresse</legend><p class="small">Deine Adresse wird nicht öffentlich angezeigt. Sie dient nur einer späteren Kontaktaufnahme und ist ausschließlich für dich sichtbar.</p>
+  ${field('street', 'Straße', 120, 'address-line1')}${field('houseNumber', 'Hausnummer', 30, 'address-line2')}${field('postalCode', 'PLZ', 30, 'postal-code')}${field('city', 'Ort', 120, 'address-level2')}${field('country', 'Land', 100, 'country-name')}</fieldset>
+  <button class="btn acid" type="submit">Daten speichern</button></form></div>
+  ${!d.sea && d.seaEnabled ? `<div class="panel">${profile.linked ? '<p>Du hast bereits ein Konto. Melde dich damit an, um alle Funktionen zu nutzen.</p><button class="btn secondary" data-existing-account>Mit Konto anmelden</button>' : '<p>Mit einem Konto kannst du dich künftig mit Benutzername und Kennwort anmelden und weitere Funktionen nutzen. Deine Biere und Bewertungen bleiben erhalten.</p><button class="btn acid" data-convert-account>In Konto umwandeln</button>'}</div>` : ''}`;
+}
+function mountProfile() {
+  const form = document.querySelector('#profileForm');
+  if (!form) return;
+  onSubmit(form, async () => {
+    await api('profile', {
+      method: 'PATCH',
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    await load();
+    flash('Deine Daten wurden gespeichert.');
+  });
+}
+function openConversion() {
+  dialog.innerHTML = `<div class="dialog-inner"><h2>In Konto umwandeln</h2><p>Deine bestätigte E-Mail-Adresse bleibt unverändert. Deine bisherigen Daten bleiben erhalten.</p><form id="conversionForm">
+  <label>Benutzername<input required name="username" minlength="2" maxlength="64" autocomplete="username"></label>
+  <label>Kennwort<input type="password" required name="password" minlength="15" maxlength="128" autocomplete="new-password"></label>
+  <p class="small">Mindestens 15 Zeichen. Verwende eine lange, einzigartige Passphrase oder ein generiertes Kennwort. Leerzeichen sind erlaubt.</p>
+  <label>Kennwort bestätigen<input type="password" required name="confirmation" minlength="15" maxlength="128" autocomplete="new-password"></label>
+  <div class="actions"><button class="btn acid" type="submit">Konto erstellen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form>
+  <p class="small">Bereits ein Konto vorhanden? <button class="btn secondary" data-existing-account>Mit bestehendem Konto anmelden</button></p></div>`;
+  dialog.showModal();
+  const form = document.querySelector('#conversionForm');
+  onSubmit(form, async () => {
+    const values = Object.fromEntries(new FormData(form));
+    if (values.password !== values.confirmation)
+      throw Error('Die Kennwörter stimmen nicht überein.');
+    const result = await api('auth/convert', {
+      method: 'POST',
+      body: JSON.stringify(values),
+    });
+    form.reset();
+    sessionStorage.setItem(
+      API_BASE.href,
+      JSON.stringify({ view: 'mine', profile: true }),
+    );
+    location.assign(result.url);
+  });
 }

@@ -372,7 +372,7 @@ function renderMine() {
           .join("") || empty("Keine Anfragen in dieser Auswahl."));
       break;
     case "profile":
-      content = `<div class="panel"><label>E-Mail-Adresse<input readonly type="email" value="${esc(state.data.myEmail || "")}"></label></div>`;
+      content = profileHtml();
       break;
     default:
       content = `<div class="grid">${mine.map(beerCard).join("") || empty("Du hast noch kein Bier eingestellt.")}</div>`;
@@ -386,6 +386,7 @@ function renderMine() {
     )
     .join("")}</nav>${content}`;
   if (state.workbenchTab === "admin") mountAdmin();
+  if (state.workbenchTab === "profile") mountProfile();
 }
 
 function openDeclineRequest(id) {
@@ -772,6 +773,8 @@ document.addEventListener("click", async (event) => {
       state.next = null;
       return loginBox();
     }
+    if ("convertAccount" in d) return openConversion();
+    if ("existingAccount" in d) return await seaLogin({view:"mine",profile:true});
     if ("sea" in d)
       return await seaLogin(state.currentUserId ? null : state.next);
     if ("logout" in d) {
