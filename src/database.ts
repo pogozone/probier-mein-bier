@@ -24,6 +24,10 @@ export interface Beer {
   createdAt: string;
 }
 interface User {
+  authVersion?: number;
+  welcomePending?: boolean;
+  welcomeClaimUntil?: Date;
+  welcomeSentAt?: string;
   address?: {
     street: string;
     houseNumber: string;

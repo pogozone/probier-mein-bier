@@ -164,6 +164,10 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     );
     await click("[data-convert-account]");
     assert.doesNotMatch(await page.innerText("#conversionForm"), /SeaSpider/);
+    assert.equal(
+      await page.locator("dialog [data-google-register]").isVisible(),
+      true,
+    );
     await page.fill("#conversionForm [name=username]", "testuser");
     await page.fill(
       "#conversionForm [name=password]",

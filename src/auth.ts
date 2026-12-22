@@ -22,6 +22,7 @@ const sessions = db.collection<{
   id: string;
   sea: boolean;
   role?: "user" | "admin";
+  authVersion?: number;
   expires: Date;
 }>("sessions");
 const pins = db.collection<{
@@ -41,6 +42,8 @@ const flows = db.collection<{
   verifier: string;
   session: string;
   conversion?: boolean;
+  google?: boolean;
+  ownerId?: string;
   expires: Date;
 }>("flows");
 const prefix = "pmb_" + hash(base.href).slice(0, 12) + "_";
@@ -76,9 +79,14 @@ export async function actor(req: IncomingMessage): Promise<Actor> {
   if (!session) return guest;
   const user = await users.findOne(
     { id: session.id },
-    { projection: { suspendedAt: 1 } },
+    { projection: { suspendedAt: 1, authVersion: 1 } },
   );
-  if (!user || user.suspendedAt) return guest;
+  if (
+    !user ||
+    user.suspendedAt ||
+    (user.authVersion ?? 0) !== (session.authVersion ?? 0)
+  )
+    return guest;
   await users.updateOne(
     { id: session.id, suspendedAt: { $exists: false } },
     { $max: { lastActivityAt: now().toISOString() } },
@@ -95,9 +103,14 @@ async function login(
   id: string,
   sea: boolean,
   role?: "user" | "admin",
+  expectedEmail?: string,
 ) {
-  if (!(await users.findOne({ id, suspendedAt: { $exists: false } })))
-    throw new HttpError(403, "Dieses Konto ist gesperrt.");
+  const current = await users.findOne({
+    id,
+    suspendedAt: { $exists: false },
+    ...(expectedEmail ? { email: expectedEmail } : {}),
+  });
+  if (!current) throw new HttpError(403, "Dieses Konto ist gesperrt.");
   await users.updateOne(
     { id },
     { $max: { lastActivityAt: now().toISOString() } },
@@ -110,6 +123,7 @@ async function login(
     id,
     sea,
     role,
+    authVersion: current.authVersion ?? 0,
     expires: later(ttl),
   });
   cookie(res, "sid", token, ttl);
@@ -159,6 +173,60 @@ export async function notify(id: string, message: string) {
   } catch (error) {
     await logMailFailure("notification_failed", error);
     return false;
+  }
+}
+export function welcomeText(email: string) {
+  return `Herzlich willkommen bei "Probier mein Bier". Du hast dich mit deiner Mail Adresse ${email} registriert.
+
+Wir wünschen dir nun viel Spaß beim Entdecken neuer Biere, interessanter Geschmäcker und Aromen.
+Wir freuen uns darauf, auch von dir interessante Biere vorgestellt zu bekommen.
+
+Dein Team von "Probier mein Bier"
+
+===
+
+A warm welcome to "Probier mein Bier". You have registered with your email address ${email}.
+
+We hope you enjoy discovering new beers, exciting flavours and aromas.
+We look forward to you introducing us to some interesting beers of your own.
+
+Your "Probier mein Bier" team`;
+}
+async function welcome(id: string) {
+  const claimed = await users.findOneAndUpdate(
+    {
+      id,
+      welcomePending: true,
+      $or: [
+        { welcomeClaimUntil: { $exists: false } },
+        { welcomeClaimUntil: { $lte: now() } },
+      ],
+    },
+    { $set: { welcomeClaimUntil: later(300) } },
+    { returnDocument: "after" },
+  );
+  if (!claimed?.email) return;
+  try {
+    if (!sendMail) throw Object.assign(new Error(), { code: "NOT_CONFIGURED" });
+    await sendMail({
+      to: claimed.email,
+      subject:
+        "Willkommen bei Probier mein Bier / Welcome to Probier mein Bier",
+      text: welcomeText(claimed.email),
+    });
+    await users.updateOne(
+      { id, welcomePending: true },
+      {
+        $set: { welcomeSentAt: now().toISOString() },
+        $unset: { welcomePending: "", welcomeClaimUntil: "" },
+      },
+    );
+  } catch (error) {
+    await logMailFailure("welcome_delivery_failed", error);
+    await users.updateOne(
+      { id, welcomePending: true },
+      { $unset: { welcomeClaimUntil: "" } },
+    );
   }
 }
 async function throttle(key: string, max: number, seconds: number) {
@@ -228,7 +296,12 @@ export async function auth(
         expires: { $gt: now() },
       });
       cookie(res, "flow", "", 0);
-      if (!flow || flow.session !== hash(read(req, "sid"))) throw Error();
+      if (
+        !flow ||
+        flow.session !== hash(read(req, "sid")) ||
+        (flow.google && (flow.ownerId || "") !== who.id)
+      )
+        throw Error();
       phase = "discovery";
       const { oidc, cfg } = await provider();
       phase = "token";
@@ -254,35 +327,95 @@ export async function auth(
         !["admin", "user"].includes(String(claims.role)) ||
         claims.email_verified !== true ||
         !claims.email ||
-        (flow.conversion && claims.role !== "user")
+        ((flow.conversion || flow.google) && claims.role !== "user") ||
+        (flow.google && claims.google_account !== true)
       )
         throw Error();
       const identity = JSON.stringify([issuer, claims.sub]),
         email = claims.email.trim().toLowerCase();
       let user = await users.findOne({ identity });
+      if (
+        flow.google &&
+        (!/^[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) ||
+          email.length > 254)
+      )
+        throw Error();
+
       phase = "link";
       if (who.id) {
-        const own = await users.findOne({ id: who.id });
+        const own = await users.findOne({
+          id: who.id,
+          suspendedAt: { $exists: false },
+        });
         if (
-          own?.email !== email ||
+          !own?.email ||
           (user && user.id !== who.id) ||
-          (own.identity && own.identity !== identity)
+          (own.identity && own.identity !== identity) ||
+          (!flow.google && own.email !== email)
         )
           throw Error();
-        user = await users.findOneAndUpdate(
-          { id: who.id, $or: [{ identity: { $exists: false } }, { identity }] },
-          { $set: { identity } },
-          { returnDocument: "after" },
-        );
-        if (!user) throw Error();
+        if (flow.google && own.identity) throw Error(); // only mail-only profiles may replace their address
+        if (flow.google && own.email !== email) {
+          phase = "email_conflict";
+          if (await users.findOne({ email, id: { $ne: own.id } }))
+            throw Error();
+          // Atomic replacement, unique email index enforces collision protection even under concurrency.
+          phase = "link";
+          user = await users.findOneAndUpdate(
+            {
+              id: own.id,
+              email: own.email,
+              identity: { $exists: false },
+              suspendedAt: { $exists: false },
+            },
+            {
+              $set: { email, identity, welcomePending: true },
+              $inc: { authVersion: 1 },
+            },
+            { returnDocument: "after" },
+          );
+          if (!user) throw Error();
+          await Promise.all([
+            sessions.deleteMany({
+              id: own.id,
+              authVersion: { $ne: user.authVersion },
+            }),
+            pins.deleteMany({ email: own.email }),
+          ]);
+          cookie(res, "pin", "", 0);
+        } else {
+          user = await users.findOneAndUpdate(
+            {
+              id: own.id,
+              email: own.email,
+              suspendedAt: { $exists: false },
+              $or: [{ identity: { $exists: false } }, { identity }],
+            },
+            {
+              $set: {
+                identity,
+                ...(!own.identity && (flow.conversion || flow.google)
+                  ? { welcomePending: true }
+                  : {}),
+              },
+            },
+            { returnDocument: "after" },
+          );
+          if (!user) throw Error();
+        }
       } else if (!user) {
+        phase = flow.google ? "email_conflict" : "link";
         if (await users.findOne({ email })) throw Error();
+        phase = "link";
         const entry = {
           id: random(),
           identity,
           email,
           createdAt: now().toISOString(),
-          name: String(claims.preferred_username || "Brauer").slice(0, 60),
+          name: flow.google
+            ? "Brauer " + random().slice(0, 6)
+            : String(claims.preferred_username || "Brauer").slice(0, 60),
+          ...(flow.google ? { welcomePending: true } : {}),
         };
         await users.insertOne(entry);
         user = await users.findOne({ identity });
@@ -297,6 +430,11 @@ export async function auth(
         claims.role === "admin" ? "admin" : "user",
       );
       phase = "ok";
+      // Account creation must survive mail service failure.
+      if (user.welcomePending)
+        await welcome(user.id).catch((error) =>
+          logMailFailure("welcome_delivery_failed", error),
+        );
     } catch (error) {
       logSeaFailure(phase, error);
     }
@@ -315,6 +453,87 @@ export async function auth(
     return send(res, 200, { ok: true });
   }
   const ip = req.socket.remoteAddress || "unknown";
+  if (action === "google-register") {
+    if (!seaEnabled || clientId !== "probier-mein-bier")
+      throw new HttpError(
+        503,
+        "Die Google-Registrierung ist momentan nicht verfügbar.",
+      );
+    if (who.sea) throw new HttpError(409, "Du hast bereits ein Konto.");
+    if (
+      who.id &&
+      !(await users.findOne({
+        id: who.id,
+        email: { $type: "string" },
+        identity: { $exists: false },
+        suspendedAt: { $exists: false },
+      }))
+    )
+      throw new HttpError(409, "Bitte mit deinem bestehenden Konto anmelden.");
+    await throttle("google-registration:" + (who.id || ip), 10, 600);
+    try {
+      const { oidc, cfg } = await provider();
+      const verifier = oidc.randomPKCECodeVerifier(),
+        nonce = oidc.randomNonce(),
+        state = oidc.randomState(),
+        token = random();
+      const challenge = await oidc.calculatePKCECodeChallenge(verifier);
+      const response = await fetch(
+        issuer.replace(/\/+$/, "") + "/api/account-conversion/google",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization:
+              "Basic " +
+              Buffer.from(clientId + ":" + secret).toString("base64"),
+          },
+          body: JSON.stringify({ state, challenge }),
+        },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (
+        !response.ok ||
+        typeof result.ticket !== "string" ||
+        !/^[a-zA-Z0-9_-]{43}$/.test(result.ticket)
+      )
+        throw new HttpError(
+          503,
+          "Die Google-Registrierung ist momentan nicht verfügbar.",
+        );
+      const target = await oidc.buildAuthorizationUrlWithPAR(cfg, {
+        redirect_uri: callback,
+        scope: "openid profile email seaspider",
+        state,
+        nonce,
+        code_challenge_method: "S256",
+        code_challenge: challenge,
+        prompt: "login",
+        login_hint: "pmb-google:" + result.ticket,
+      });
+      await flows.insertOne({
+        _id: hash(token),
+        state,
+        nonce,
+        verifier,
+        session: hash(read(req, "sid")),
+        google: true,
+        ownerId: who.id,
+        expires: later(600),
+      });
+      cookie(res, "flow", token, 600);
+      return send(res, 200, { url: target.href });
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      logSeaFailure("google_registration", error);
+      throw new HttpError(
+        503,
+        "Die Google-Registrierung konnte nicht gestartet werden. Bitte erneut versuchen.",
+      );
+    }
+  }
   if (action === "convert") {
     if (!who.id) throw new HttpError(401, "Bitte anmelden.");
     if (!seaEnabled || clientId !== "probier-mein-bier")
@@ -543,7 +762,7 @@ export async function auth(
       { upsert: true, returnDocument: "after" },
     );
     cookie(res, "pin", "", 0);
-    await login(req, res, user!.id, false);
+    await login(req, res, user!.id, false, undefined, entry.email);
     return send(res, 200, { ok: true });
   }
   throw new HttpError(404, "Unbekannte Aktion.");

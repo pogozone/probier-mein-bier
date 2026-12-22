@@ -24,6 +24,9 @@ test(
       NODE_ENV: "test",
       APP_BASE_PATH: "/seaspider",
       MONGODB_DB: db.databaseName,
+      GOOGLE_CLIENT_ID: "test-google-client",
+      GOOGLE_CLIENT_SECRET: "test-google-secret",
+      GOOGLE_REDIRECT_URI: "https://example.org/seaspider/auth/google/callback",
       MONGODB_URI: process.env.TEST_MONGODB_URI || "mongodb://127.0.0.1:27017",
     };
     // SeaSpider and PMB use separate test databases, as in production.
@@ -395,5 +398,32 @@ console.log('SECRET:'+secret); await closeDb();
     const guest = await (await fetch(base + "/api/bootstrap")).json();
     assert.equal(guest.myProfile, null);
     assert.ok(!JSON.stringify(guest).includes("Private Strasse"));
+    assert.ok(
+      mail.deliveries.some(
+        (d) =>
+          d.address === convertedEmail && /Herzlich willkommen/.test(d.raw),
+      ),
+    );
+    const google = await fetch(base + "/api/auth/google-register", {
+      method: "POST",
+      headers: { "X-PMB": "1" },
+    });
+    assert.equal(google.status, 200);
+    const target = await google.json();
+    let response = await get(target.url);
+    for (
+      let i = 0;
+      i < 5 && response.status >= 300 && response.status < 400;
+      i++
+    ) {
+      const next = new URL(response.headers.get("location"), target.url);
+      response = await get(next.href);
+    }
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /accounts.google.com/);
+    const flow = await seaDb
+      .collection("google_flows")
+      .findOne({ mode: "pmb-google" });
+    assert.ok(flow?.uid);
   },
 );

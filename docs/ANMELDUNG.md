@@ -99,3 +99,13 @@ Anzeigename und freiwillige Anschrift sind in der Werkbank bearbeitbar. Die Adre
 ### Sicherheit und Betrieb
 
 Der MongoDB-Treiber 6.21 hat eine bekannte CSOT-Schwachstelle (GHSA-77w5-j825-v4qm). Das experimentelle timeoutMS wurde aus App-Client und Ping entfernt; Socket-/Verbindungs-/Wartezeitlimits bleiben bestehen. Die Platform nutzt mongodb:// und keine MongoDB-OIDC-Authentifizierung; die Treiberwarnungen zu SRV/OIDC betreffen diese Konfiguration daher nicht. Kein Treiber-Major-Upgrade ohne separate Prüfung der MongoDB-4.4-Kompatibilität. Verwende mongodb:// ohne timeoutMS-URI-Parameter.
+
+## Registrierung mit Google (ab 0.6.12)
+
+Über „Mit Google registrieren“ können Gäste ein Konto erstellen und per Mail eingeloggte Nutzer ihren Zugang unter „Meine Daten“ umwandeln. SeaSpider muss bereits für Google konfiguriert sein (siehe dessen GOOGLE-INTEGRATION.md). Es werden keine neuen Platform-Variablen benötigt.
+
+Es gilt die von Google verifizierte E-Mail-Adresse. Bei einer Umwandlung bleiben Nutzer-ID, Biere, Bewertungen, Anfragen und Profil erhalten; eine abweichende alte Mailadresse wird ersetzt und alte Sitzungen sowie offene Mail-Codes werden entwertet. Existierende Fremdkonten werden nicht zusammengeführt. Bei einem Konflikt bleibt das vorhandene App-Profil unverändert.
+
+Neue Konten erhalten ausschließlich die Rolle `user` für Probier mein Bier. Bei erfolgreicher Registrierung bzw. Umwandlung wird über das bestehende SMTP-Relay eine deutsch-englische Willkommensmail an die bestätigte Adresse verschickt. Bei einem Versandfehler bleibt die Registrierung gültig und die Mail wird bei einem späteren Konto-Login erneut versucht. Ein erfolgreicher Versand wird gespeichert; ein erneuter Login löst normalerweise keine weitere Mail aus. (Bei einem Prozessabbruch unmittelbar nach SMTP-Annahme kann ein erneuter Versand nicht ausgeschlossen werden.)
+
+Prüfung: 20 Unit-/Integrationstests (MongoDB 7, SMTP-Testserver, simulierte Google-Claims), ein Chromium-E2E-Test sowie ein gemeinsamer Test mit echtem SeaSpider bis zur Weiterleitung an Google erfolgreich. Keine Live-Google-Anmeldung mit realen Zugangsdaten. Die bestehende MongoDB-Auditwarnung bleibt offen; keine neue Abhängigkeit.

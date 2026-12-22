@@ -773,8 +773,10 @@ document.addEventListener("click", async (event) => {
       state.next = null;
       return loginBox();
     }
+    if ("googleRegister" in d) return await googleRegister();
     if ("convertAccount" in d) return openConversion();
-    if ("existingAccount" in d) return await seaLogin({view:"mine",profile:true});
+    if ("existingAccount" in d)
+      return await seaLogin({ view: "mine", profile: true });
     if ("sea" in d)
       return await seaLogin(state.currentUserId ? null : state.next);
     if ("logout" in d) {
