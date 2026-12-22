@@ -27,6 +27,7 @@ const project = (...keys: string[]): Document => ({
     Object.fromEntries(keys.map((k) => [k, 1])),
   ),
 });
+// MongoDB 4.4: a correlated pipeline uses let/$expr, not localField + pipeline.
 const lookup = (
   from: string,
   localField: string,
@@ -36,26 +37,30 @@ const lookup = (
 ): Document => ({
   $lookup: {
     from,
-    localField,
-    foreignField,
+    let: { localId: "$" + localField },
     as,
-    pipeline: [project(...fields)],
+    pipeline: [
+      { $match: { $expr: { $eq: ["$" + foreignField, "$$localId"] } } },
+      project(...fields),
+    ],
   },
 });
 const name = (field: string) => ({
-  $ifNull: [{ $first: "$" + field + ".name" }, "Nicht erfasst"],
+  $ifNull: [{ $arrayElemAt: ["$" + field + ".name", 0] }, "Nicht erfasst"],
 });
 const count = (from: string, foreignField: string, as: string): Document[] => [
   {
     $lookup: {
       from,
-      localField: "id",
-      foreignField,
+      let: { localId: "$id" },
       as,
-      pipeline: [{ $count: "n" }],
+      pipeline: [
+        { $match: { $expr: { $eq: ["$" + foreignField, "$$localId"] } } },
+        { $count: "n" },
+      ],
     },
   },
-  { $set: { [as]: { $ifNull: [{ $first: "$" + as + ".n" }, 0] } } },
+  { $set: { [as]: { $ifNull: [{ $arrayElemAt: ["$" + as + ".n", 0] }, 0] } } },
 ];
 const plans: Record<
   string,
@@ -177,7 +182,9 @@ const plans: Record<
       lookup("beers", "beerId", "beer", "id", ["name", "ownerId"]),
       {
         $set: {
-          ownerId: { $ifNull: ["$ownerId", { $first: "$beer.ownerId" }] },
+          ownerId: {
+            $ifNull: ["$ownerId", { $arrayElemAt: ["$beer.ownerId", 0] }],
+          },
           beer: { $ifNull: ["$beerName", name("beer")] },
         },
       },
@@ -188,7 +195,7 @@ const plans: Record<
         $set: {
           owner: name("owner"),
           requester: name("requester"),
-          completedAt: { $first: "$review.createdAt" },
+          completedAt: { $arrayElemAt: ["$review.createdAt", 0] },
           category: {
             $switch: {
               branches: [
@@ -237,10 +244,17 @@ const plans: Record<
                     input: {
                       $ifNull: [
                         "$completedAt",
-                        "$declinedAt",
-                        "$cancelledAt",
-                        "$archivedAt",
-                        "$$NOW",
+                        {
+                          $ifNull: [
+                            "$declinedAt",
+                            {
+                              $ifNull: [
+                                "$cancelledAt",
+                                { $ifNull: ["$archivedAt", "$$NOW"] },
+                              ],
+                            },
+                          ],
+                        },
                       ],
                     },
                     to: "date",

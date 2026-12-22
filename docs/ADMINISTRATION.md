@@ -15,3 +15,7 @@ Registrierungsdaten werden ab 0.6.9 bei der ersten Kontoanlage gespeichert. Bei 
 ## Update
 
 Datenbank und Upload-Verzeichnis sichern, App-ZIP im Stammverzeichnis von probier-mein-bier entpacken, dann im Platform-Repo `./platform update probier-mein-bier` ausführen. Abmelden und erneut mit SeaSpider anmelden. Für die kumulative Aktualisierung gelten zusätzlich die Hinweise in [WERKBANK-0.6.6.md](WERKBANK-0.6.6.md).
+
+## Korrektur 0.6.10
+
+Admin-Aggregationen verwenden die mit Platform (MongoDB 4.4) kompatible korrelierte Lookup-Syntax und verschachtelte Null-Fallbacks. Abgelehnte Datenbankabfragen führen zu HTTP 500, Zeitüberschreitungen zu HTTP 504, tatsächliche Verbindungsfehler zu HTTP 503. Das Backend protokolliert den betroffenen Admin-Endpunkt und Fehlercode ohne Zugangsdaten oder Inhalte von Anfragen. CI testet gegen MongoDB 4.4 und 7.0.

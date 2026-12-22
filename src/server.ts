@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { MongoError, MongoServerError } from 'mongodb';
+import { databaseErrorResponse } from './database-errors';
 import { client, initialize, ping } from './database';
 import { base, config } from './config';
 import { HttpError, send, serve } from './http';
@@ -9,7 +9,7 @@ import { recoverDeletions } from './beer-lifecycle';
 import { recoverStockOperations, sendDueReminders } from './request-lifecycle';
 let ready = false,
   stopping = false;
-function log(event: string, error?: unknown) {
+function log(event: string, error?: unknown, operation?: string) {
   console.log(
     JSON.stringify({
       time: new Date().toISOString(),
@@ -17,6 +17,7 @@ function log(event: string, error?: unknown) {
       port: config.port,
       error: error instanceof Error ? error.name : undefined,
       code: (error as NodeJS.ErrnoException)?.code,
+      operation,
     }),
   );
 }
@@ -68,6 +69,7 @@ const reminderTimer = setInterval(
 );
 reminderTimer.unref();
 const server = http.createServer(async (req, res) => {
+  let operation = 'other';
   try {
     const url = new URL(req.url || '/', 'http://localhost');
     if (base.pathname !== '/') {
@@ -79,6 +81,13 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname.startsWith(base.pathname))
         url.pathname = url.pathname.slice(base.pathname.length - 1);
     }
+    const adminPath =
+      /^\/api\/admin\/(beers|users|requests|reviews|audit|statistics|system)(?:\/|$)/.exec(
+        url.pathname,
+      );
+    if (adminPath) operation = 'admin/' + adminPath[1];
+    else if (url.pathname.startsWith('/api/')) operation = 'api';
+    else if (url.pathname.startsWith('/health/')) operation = 'health';
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
@@ -109,14 +118,12 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     if (error instanceof HttpError)
       return send(res, error.status, { error: error.message });
-    if (error instanceof MongoServerError && error.code === 11000)
-      return send(res, 409, { error: 'Eintrag bereits vorhanden.' });
-    log('request_failed', error);
-    if (error instanceof MongoError)
-      return send(res, 503, {
-        error:
-          'MongoDB nicht verfügbar. Verbindung und Serverprotokoll prüfen.',
-      });
+    const databaseError = databaseErrorResponse(error);
+    if (databaseError?.status === 409)
+      return send(res, 409, { error: databaseError.error });
+    log('request_failed', error, operation);
+    if (databaseError)
+      return send(res, databaseError.status, { error: databaseError.error });
     send(res, 500, { error: 'Interner Serverfehler.' });
   }
 });

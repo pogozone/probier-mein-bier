@@ -102,3 +102,39 @@ test(
     }
   },
 );
+
+test('MongoDB-Abfragefehler, Zeitlimit und Verbindungsfehler werden unterschieden', () => {
+  const {
+    MongoServerError,
+    MongoNetworkError,
+    MongoServerSelectionError,
+    MongoOperationTimeoutError,
+  } = require('mongodb');
+  const { databaseErrorResponse } = require('../dist/database-errors');
+  const rejected = databaseErrorResponse(
+    new MongoServerError({ code: 9, errmsg: 'private unzulässige Abfrage' }),
+  );
+  assert.equal(rejected.status, 500);
+  assert.match(rejected.error, /MongoDB-Code 9/);
+  assert.doesNotMatch(rejected.error, /private|nicht erreichbar/);
+  assert.equal(
+    databaseErrorResponse(new MongoNetworkError('offline')).status,
+    503,
+  );
+  assert.equal(
+    databaseErrorResponse(
+      new MongoServerSelectionError('offline', { error: null }),
+    ).status,
+    503,
+  );
+  assert.equal(
+    databaseErrorResponse(new MongoOperationTimeoutError('timeout')).status,
+    504,
+  );
+  assert.equal(
+    databaseErrorResponse(
+      new MongoServerError({ code: 11000, errmsg: 'duplicate' }),
+    ).status,
+    409,
+  );
+});
