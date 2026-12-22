@@ -22,7 +22,29 @@ test("Administration: SeaSpider-Rolle, Listen, Filter, Datenschutz, Moderation, 
     country: "Deutschland",
   };
   await guest.api("profile", 401, privateProfile, "PATCH");
+  await owner.api("profile", 403, privateProfile, "PATCH");
+  assert.deepEqual((await owner.api("bootstrap")).myProfile, { linked: false });
+  const originalPerson = { ...s.person };
+  Object.assign(s.person, { email: "owner@example.org", sub: "owner-id" });
+  await owner.sea();
+  Object.assign(s.person, originalPerson);
   await owner.api("profile", 200, privateProfile, "PATCH");
+  const mailOnly = browser(base, s);
+  assert.equal(await mailOnly.login("owner@example.org"), ownerId);
+  assert.deepEqual((await mailOnly.api("bootstrap")).myProfile, {
+    linked: true,
+  });
+  assert.ok(
+    !JSON.stringify(await mailOnly.api("bootstrap")).includes(
+      privateProfile.street,
+    ),
+  );
+  await mailOnly.api(
+    "profile",
+    403,
+    { ...privateProfile, street: "NOT_ALLOWED" },
+    "PATCH",
+  );
   assert.equal(
     (await owner.api("bootstrap")).myProfile.address.street,
     privateProfile.street,

@@ -254,20 +254,9 @@ console.log('SECRET:'+secret); await closeDb();
       city: "München",
       country: "Deutschland",
     };
-    assert.equal((await action("profile", profile, "PATCH")).status, 200);
-    assert.equal(
-      (
-        await action(
-          "profile",
-          { ...profile, email: "other@example.org" },
-          "PATCH",
-        )
-      ).status,
-      400,
-    );
-    const saved = await (await get(base + "/api/bootstrap")).json();
-    assert.equal(saved.myProfile.address.street, profile.street);
-    assert.equal(saved.myEmail, convertedEmail);
+    assert.equal((await action("profile", profile, "PATCH")).status, 403);
+    assert.deepEqual(before.myProfile, { linked: false });
+    assert.equal(before.myEmail, convertedEmail);
     assert.equal(
       (
         await action("auth/convert", {
@@ -364,8 +353,21 @@ console.log('SECRET:'+secret); await closeDb();
         (b) => b.id === existingBeer.id && b.ownerId === before.currentUserId,
       ),
     );
-    assert.equal(converted.myProfile.name, profile.name);
-    assert.equal(converted.myProfile.address.street, profile.street);
+    assert.equal((await action("profile", profile, "PATCH")).status, 200);
+    assert.equal(
+      (
+        await action(
+          "profile",
+          { ...profile, email: "other@example.org" },
+          "PATCH",
+        )
+      ).status,
+      400,
+    );
+    const saved = await (await get(base + "/api/bootstrap")).json();
+    assert.equal(saved.myProfile.name, profile.name);
+    assert.equal(saved.myProfile.address.street, profile.street);
+    assert.equal(saved.myEmail, convertedEmail);
     const registered = await seaDb
       .collection("users")
       .findOne({ email: convertedEmail });

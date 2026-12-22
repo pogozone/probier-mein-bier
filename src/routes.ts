@@ -43,6 +43,11 @@ export async function route(
   if (req.method !== "GET" && !who.id)
     throw new HttpError(401, "Bitte anmelden.");
   if (url.pathname === "/api/profile" && req.method === "PATCH") {
+    if (!who.sea)
+      throw new HttpError(
+        403,
+        "Bitte melde dich mit deinem Konto an, um deine Daten zu bearbeiten.",
+      );
     const body = await parseBody(req, 8192);
     const allowed = [
       "name",

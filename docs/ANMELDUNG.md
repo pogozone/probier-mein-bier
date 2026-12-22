@@ -109,3 +109,7 @@ Es gilt die von Google verifizierte E-Mail-Adresse. Bei einer Umwandlung bleiben
 Neue Konten erhalten ausschließlich die Rolle `user` für Probier mein Bier. Bei erfolgreicher Registrierung bzw. Umwandlung wird über das bestehende SMTP-Relay eine deutsch-englische Willkommensmail an die bestätigte Adresse verschickt. Bei einem Versandfehler bleibt die Registrierung gültig und die Mail wird bei einem späteren Konto-Login erneut versucht. Ein erfolgreicher Versand wird gespeichert; ein erneuter Login löst normalerweise keine weitere Mail aus. (Bei einem Prozessabbruch unmittelbar nach SMTP-Annahme kann ein erneuter Versand nicht ausgeschlossen werden.)
 
 Prüfung: 20 Unit-/Integrationstests (MongoDB 7, SMTP-Testserver, simulierte Google-Claims), ein Chromium-E2E-Test sowie ein gemeinsamer Test mit echtem SeaSpider bis zur Weiterleitung an Google erfolgreich. Keine Live-Google-Anmeldung mit realen Zugangsdaten. Die bestehende MongoDB-Auditwarnung bleibt offen; keine neue Abhängigkeit.
+
+## Profilbearbeitung (ab 0.6.13)
+
+Bei Anmeldung per E-Mail-Code zeigt „Meine Daten“ nur die unveränderliche E-Mail-Adresse und (sofern verfügbar) die Kontoumwandlung bzw. Kontoanmeldung an. Anzeigename und Anschrift können ausschließlich in einer aktiven SeaSpider-Sitzung bearbeitet werden. Die Profil-API verweigert Mail-Sitzungen auch bei bereits verknüpften Konten den Schreibzugriff (HTTP 403) und liefert ihnen keine privaten Adressdaten. Bereits gespeicherte Profildaten bleiben erhalten.

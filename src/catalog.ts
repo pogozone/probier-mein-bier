@@ -171,8 +171,7 @@ export function catalog(actor: Actor) {
               projection: {
                 _id: 0,
                 email: 1,
-                name: 1,
-                address: 1,
+                ...(actor.sea ? { name: 1, address: 1 } : {}),
                 identity: 1,
               },
             },
@@ -199,8 +198,9 @@ export function catalog(actor: Actor) {
       myEmail: ownProfile?.email || null,
       myProfile: ownProfile
         ? {
-            name: ownProfile.name,
-            address: ownProfile.address || {},
+            ...(actor.sea
+              ? { name: ownProfile.name, address: ownProfile.address || {} }
+              : {}),
             linked: !!ownProfile.identity,
           }
         : null,

@@ -58,6 +58,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     await page.locator("#app input[type=email]").inputValue(),
     "owner@example.org",
   );
+  assert.equal(await page.locator("#profileForm").count(), 0);
   await click("[data-workbench=beers]");
   await page.goto(b);
   const sample = await db
@@ -156,12 +157,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   await click("[data-workbench=profile]");
   if (await page.locator("[data-convert-account]").count()) {
     assert.equal(await page.locator("#account [data-sea]").count(), 0);
-    await page.fill("#profileForm [name=name]", "Anzeigename Browser");
-    await page.fill("#profileForm [name=street]", "Testweg");
-    await click("#profileForm button[type=submit]");
-    await page.waitForFunction(() =>
-      document.querySelector("#flash")?.textContent.includes("gespeichert"),
-    );
+    assert.equal(await page.locator("#profileForm").count(), 0);
     await click("[data-convert-account]");
     assert.doesNotMatch(await page.innerText("#conversionForm"), /SeaSpider/);
     assert.equal(
@@ -182,6 +178,14 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   }
   await click("[data-existing-account]");
   await page.waitForSelector("[data-dashboard]");
+  await click("[data-view=mine]");
+  await click("[data-workbench=profile]");
+  await page.fill("#profileForm [name=name]", "Anzeigename Browser");
+  await page.fill("#profileForm [name=street]", "Testweg");
+  await click("#profileForm button[type=submit]");
+  await page.waitForFunction(() =>
+    document.querySelector("#flash")?.textContent.includes("gespeichert"),
+  );
   await click("[data-dashboard]");
   await click("[data-detail]");
   await page.waitForSelector(".sensory");

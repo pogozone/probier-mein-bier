@@ -133,12 +133,16 @@ function profileHtml() {
     address = profile.address || {};
   const field = (key, label, max, autocomplete) =>
     `<label>${label}<input name="${key}" maxlength="${max}" autocomplete="${autocomplete}" value="${esc(address[key] || "")}"></label>`;
-  return `<div class="panel"><form id="profileForm"><label>E-Mail-Adresse<input readonly type="email" value="${esc(d.myEmail || "")}"></label>
+  const email = `<label>E-Mail-Adresse<input readonly type="email" value="${esc(d.myEmail || "")}"></label>`;
+  if (!d.sea) {
+    return `<div class="panel">${email}</div>
+    ${d.seaEnabled ? `<div class="panel">${profile.linked ? '<p>Du hast bereits ein Konto. Melde dich damit an, um alle Funktionen zu nutzen.</p><button class="btn secondary" data-existing-account>Mit Konto anmelden</button>' : '<p>Mit einem Konto kannst du dich künftig mit Benutzername und Kennwort oder mit Google anmelden und weitere Funktionen nutzen. Deine Biere und Bewertungen bleiben erhalten.</p><button class="btn acid" data-convert-account>In Konto umwandeln</button>'}</div>` : ""}`;
+  }
+  return `<div class="panel"><form id="profileForm">${email}
   <label>Anzeigename<input required name="name" maxlength="60" autocomplete="nickname" value="${esc(profile.name || "")}"></label>
   <fieldset><legend>Adresse</legend><p class="small">Deine Adresse wird nicht öffentlich angezeigt. Sie dient nur einer späteren Kontaktaufnahme und ist ausschließlich für dich sichtbar.</p>
   ${field("street", "Straße", 120, "address-line1")}${field("houseNumber", "Hausnummer", 30, "address-line2")}${field("postalCode", "PLZ", 30, "postal-code")}${field("city", "Ort", 120, "address-level2")}${field("country", "Land", 100, "country-name")}</fieldset>
-  <button class="btn acid" type="submit">Daten speichern</button></form></div>
-  ${!d.sea && d.seaEnabled ? `<div class="panel">${profile.linked ? '<p>Du hast bereits ein Konto. Melde dich damit an, um alle Funktionen zu nutzen.</p><button class="btn secondary" data-existing-account>Mit Konto anmelden</button>' : '<p>Mit einem Konto kannst du dich künftig mit Benutzername und Kennwort oder mit Google anmelden und weitere Funktionen nutzen. Deine Biere und Bewertungen bleiben erhalten.</p><button class="btn acid" data-convert-account>In Konto umwandeln</button>'}</div>` : ""}`;
+  <button class="btn acid" type="submit">Daten speichern</button></form></div>`;
 }
 function mountProfile() {
   const form = document.querySelector("#profileForm");
