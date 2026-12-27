@@ -41,23 +41,64 @@ file_list="$temp_dir/files"
 # Alle Einträge im Archiv beginnen mit dem Projektnamen.
 cd -- "$parent"
 
-# Verzeichnisse vollständig überspringen, Symlinks nicht verfolgen.
-# Groß-/Kleinschreibung wie beim PowerShell-Skript ignorieren.
-find -P "./$project_name" -mindepth 1 \
-    \( -type d \( -samefile "$temp_dir" \
-        -o -iname '.git' -o -iname '.idea' -o -iname '.vscode' \
-        -o -iname 'test-results' -o -iname 'playwright-report' \
-        -o -iname 'node_modules' -o -iname 'dist' -o -iname 'build' \
-        -o -iname 'coverage' -o -iname '.cache' -o -iname '.next' \
-        -o -iname '.turbo' -o -iname '.parcel-cache' -o -iname 'tmp' \
-        -o -iname 'backups' \) -prune \) \
+# Ausschlüsse zentral pflegen. Verzeichnisse werden vollständig übersprungen.
+# Namen sind case-insensitive; Symlinks und fremde Dateisysteme werden nicht verfolgt.
+exclude_dirs=(
+    # Versionsverwaltung, Editor- und lokale Arbeitsdaten
+    .git .svn .hg .idea .vscode .history .ssh .aws .gnupg .secrets secrets
+    # Installierte Abhängigkeiten und lokale Entwicklungsumgebungen
+    node_modules bower_components vendor .venv venv .tox .nox .pnpm-store
+    # Build-Artefakte, Testberichte und Caches
+    dist build out .output coverage .nyc_output test-results playwright-report
+    cache caches .cache .npm .yarn-cache .next .nuxt .turbo .parcel-cache
+    .vite .webpack .angular .svelte-kit __pycache__ .pytest_cache
+    .mypy_cache .ruff_cache .gradle .dart_tool
+    # Laufzeitdaten: keine Benutzerbilder, Dumps oder Datenbankdateien
+    uploads upload user-uploads logs log tmp temp .tmp .temp
+    backups backup dumps mongo-data mongodb-data db-data database-data
+    redis-data .prepare-review.*
+)
+
+exclude_files=(
+    # Lokale Konfiguration, Schlüssel und IDE-/Betriebssystemdateien
+    .git .envrc .DS_Store Thumbs.db desktop.ini .eslintcache
+    '*.key' '*.pem' '*.p12' '*.pfx' '*.jks' '*.keystore'
+    id_rsa id_ed25519 id_ecdsa
+    # Logs, temporäre Dateien und kompilierte Artefakte
+    '*.log' '*.log.*' '*.tmp' '*.temp' '*.swp' '*.swo' '*~'
+    '*.bak' '*.old' '*.orig' '*.rej' '*.pid' '*.sock'
+    '*.pyc' '*.pyo' '*.tsbuildinfo' '.coverage' '.coverage.*'
+    # Archive, Datenbankdateien und bekannte Dump-Dateien
+    '*.zip' '*.tar' '*.tar.gz' '*.tgz' '*.tar.bz2' '*.tar.xz'
+    '*.7z' '*.rar' '*.dump' '*.dump.gz' '*.archive' '*.archive.gz'
+    '*.bson' '*.bson.gz' '*.sqlite' '*.sqlite3' '*.db'
+    '*.sqlite-wal' '*.sqlite-shm' '*.sqlite-journal'
+    '*.sqlite3-wal' '*.sqlite3-shm' '*.sqlite3-journal'
+    '*.db-wal' '*.db-shm' '*.db-journal' '*.sql.gz' dump.sql '*.dump.sql' backup.sql
+    '*.backup.sql'
+)
+
+# find-Ausdrücke als Arrays aufbauen: keine Shell-Wildcard-Expansion.
+dir_filter=()
+for pattern in "${exclude_dirs[@]}"; do
+    dir_filter+=( -o -iname "$pattern" )
+done
+file_filter=()
+for pattern in "${exclude_files[@]}"; do
+    file_filter+=( ! -iname "$pattern" )
+done
+
+# Absichtlich NICHT ausschließen: data/ (z. B. seed.json),
+# Tests, Migrationen (*.sql), Lockfiles, Docker-/Platform-Konfigurationen,
+# Dokumentation und .env-Beispieldateien.
+find -P "./$project_name" -xdev -mindepth 1 \
+    \( -type d \( -samefile "$temp_dir" -o -ipath '*/public/assets' "${dir_filter[@]}" \) -prune \) \
     -o \( -type f \
-        ! \( -iname '.env*' ! -iname '.env.example' \) \
-        ! -iname '.eslintcache' ! -iname '.DS_Store' \
-        ! -iname '*.log' ! -iname '*.dump' ! -iname '*.dump.gz' \
-        ! -iname '*.archive' ! -iname '*.archive.gz' \
-        ! -iname '*.sql' ! -iname '*.sql.gz' ! -iname '*.zip' \
-        ! -iname '*.tsbuildinfo' -print0 \) > "$file_list"
+        ! \( -iname '.env*' ! \( -iname '.env.example' \
+            -o -iname '.env.sample' -o -iname '.env.template' \
+            -o -iname '.env.*.example' -o -iname '.env.*.sample' \
+            -o -iname '.env.*.template' \) \) \
+        "${file_filter[@]}" -print0 \) > "$file_list"
 
 # NUL-Trennung erlaubt auch Leerzeichen und Zeilenumbrüche in Dateinamen.
 # -nw verhindert zip-interne Wildcard-Auswertung, -MM meldet fehlende Dateien.
@@ -74,4 +115,4 @@ fi
 ln -T -- "$archive" "$output_path" || fail "Archiv konnte nicht veröffentlicht werden: $output_path"
 
 printf 'Review-Archiv erstellt: %s\n' "$output_path"
-printf 'Lokale Umgebungsdateien und IDE-Daten wurden ausgeschlossen.\n'
+printf 'Abhängigkeiten, Build-Artefakte, Caches, Uploads, public/assets, Laufzeitdaten und bekannte lokale Geheimnisdateien wurden ausgeschlossen.\n'
