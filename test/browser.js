@@ -58,6 +58,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     await page.locator("#app input[type=email]").inputValue(),
     "owner@example.org",
   );
+  assert.equal(await page.locator("#profileForm").count(), 0);
   await click("[data-workbench=beers]");
   await page.goto(b);
   const sample = await db
@@ -152,8 +153,39 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   await click("[data-close]");
   await page.goto(b);
   await page.waitForSelector(".card");
-  await click("[data-sea]");
+  await click("[data-view=mine]");
+  await click("[data-workbench=profile]");
+  if (await page.locator("[data-convert-account]").count()) {
+    assert.equal(await page.locator("#account [data-sea]").count(), 0);
+    assert.equal(await page.locator("#profileForm").count(), 0);
+    await click("[data-convert-account]");
+    assert.doesNotMatch(await page.innerText("#conversionForm"), /SeaSpider/);
+    assert.equal(
+      await page.locator("dialog [data-google-register]").isVisible(),
+      true,
+    );
+    await page.fill("#conversionForm [name=username]", "testuser");
+    await page.fill(
+      "#conversionForm [name=password]",
+      "Eine lange Passphrase für den Test",
+    );
+    await page.fill(
+      "#conversionForm [name=confirmation]",
+      "Eine andere Passphrase für den Test",
+    );
+    await click("#conversionForm button[type=submit]");
+    await page.waitForSelector("#conversionForm [role=alert]");
+  }
+  await click("[data-existing-account]");
   await page.waitForSelector("[data-dashboard]");
+  await click("[data-view=mine]");
+  await click("[data-workbench=profile]");
+  await page.fill("#profileForm [name=name]", "Anzeigename Browser");
+  await page.fill("#profileForm [name=street]", "Testweg");
+  await click("#profileForm button[type=submit]");
+  await page.waitForFunction(() =>
+    document.querySelector("#flash")?.textContent.includes("gespeichert"),
+  );
   await click("[data-dashboard]");
   await click("[data-detail]");
   await page.waitForSelector(".sensory");
@@ -188,7 +220,11 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   await page.waitForSelector("[data-review]");
   assert.equal(await page.locator("[data-workbench=admin]").count(), 0);
   s.person.role = "admin";
-  await click("[data-sea]");
+  await click("[data-view=mine]");
+  await click("[data-workbench=profile]");
+  if (await page.locator("[data-convert-account]").count())
+    await click("[data-convert-account]");
+  await click("[data-existing-account]");
   await page.waitForSelector("[data-dashboard]");
   await click("[data-view=mine]");
   await click("[data-workbench=admin]");

@@ -165,7 +165,17 @@ export function catalog(actor: Actor) {
         )
         .toArray(),
       viewer
-        ? users.findOne({ id: viewer }, { projection: { _id: 0, email: 1 } })
+        ? users.findOne(
+            { id: viewer },
+            {
+              projection: {
+                _id: 0,
+                email: 1,
+                ...(actor.sea ? { name: 1, address: 1 } : {}),
+                identity: 1,
+              },
+            },
+          )
         : null,
       reviews
         .find(
@@ -186,6 +196,14 @@ export function catalog(actor: Actor) {
     const reviewByRequest = new Map(completed.map((r) => [r.requestId, r]));
     return {
       myEmail: ownProfile?.email || null,
+      myProfile: ownProfile
+        ? {
+            ...(actor.sea
+              ? { name: ownProfile.name, address: ownProfile.address || {} }
+              : {}),
+            linked: !!ownProfile.identity,
+          }
+        : null,
       currentUserId: viewer,
       sea: actor.sea,
       admin: actor.admin,

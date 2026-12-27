@@ -24,6 +24,17 @@ export interface Beer {
   createdAt: string;
 }
 interface User {
+  authVersion?: number;
+  welcomePending?: boolean;
+  welcomeClaimUntil?: Date;
+  welcomeSentAt?: string;
+  address?: {
+    street: string;
+    houseNumber: string;
+    postalCode: string;
+    city: string;
+    country: string;
+  };
   createdAt?: string;
   lastActivityAt?: string;
   suspendedAt?: string;
@@ -79,7 +90,9 @@ export interface Inquiry {
 export const client = new MongoClient(config.uri, {
   serverSelectionTimeoutMS: 2200,
   connectTimeoutMS: 2200,
-  timeoutMS: 4000,
+  // Avoid experimental CSOT on driver 6.21 (GHSA-77w5-j825-v4qm).
+  socketTimeoutMS: 4000,
+  waitQueueTimeoutMS: 4000,
 });
 export const db = client.db(config.db);
 export const users = db.collection<User>("users"),
@@ -100,7 +113,7 @@ export const mailEvents = db.collection<{
   code: string;
   at: Date;
 }>("mailEvents");
-export const ping = () => db.command({ ping: 1 }, { timeoutMS: 1800 });
+export const ping = () => db.command({ ping: 1 });
 export async function initialize() {
   await client.connect();
   await users.createIndex(

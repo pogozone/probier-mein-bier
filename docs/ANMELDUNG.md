@@ -56,7 +56,7 @@ Die Rücksprungadresse ergibt sich aus PUBLIC_URL plus api/auth/callback. Andere
 
 - „Mit SeaSpider anmelden“ startet den OIDC-Flow mit PKCE S256, client_secret_basic, ES256-Signaturprüfung und den Scopes openid profile email seaspider.
 - „Bei SeaSpider registrieren“ öffnet die Registrierungsseite des zentralen Portals. Neue Accounts benötigen die Freigabe durch den SeaSpider-Administrator. Danach den Zugang für Probier mein Bier beantragen. Erst die Rolle user oder admin ermöglicht Stufe 2.
-- Bei vorhandenem E-Mail-Konto in Probier mein Bier zuerst per Code anmelden und anschließend „SeaSpider verknüpfen“ wählen. Die Adressen müssen übereinstimmen. Ohne bestehendes Konto wird beim ersten erfolgreichen SeaSpider-Login ein App-Profil angelegt.
+- Bei vorhandenem E-Mail-Konto in Probier mein Bier zuerst per Code anmelden und anschließend unter „Meine Daten“ „Mit bestehendem Konto anmelden“ wählen. Die Adressen müssen übereinstimmen. Ohne bestehendes Konto wird beim ersten erfolgreichen SeaSpider-Login ein App-Profil angelegt.
 - Eine erneute Anmeldung per E-Mail-Code gewährt immer nur die erste Stufe.
 
 Eine fehlende oder ungültige SeaSpider-Konfiguration lässt den E-Mail-Login weiter funktionieren. Die Containerlogs zeigen unter seaspider_disabled die fehlenden Variablennamen ohne Geheimnisse.
@@ -85,3 +85,31 @@ Er verwendet zwei zufällige Testdatenbanken, prüft die zentrale Registrierung,
 Der Blindschutz startet bei einer offenen oder angenommenen eigenen Anfrage und endet mit Abgabe der eigenen Bewertung oder Ablehnung der Anfrage. Nach Löschen der Bewertung greift er wieder. Bereits vor einer Anfrage gelesene Bewertungen lassen sich nicht rückwirkend verbergen. Der Export enthält eigene Verkostungen und Feedback zu eigenen Bieren. Der Vergleich nutzt die Rezeptreihe und den Brautag.
 
 Die Sitzung läuft nach 30 Tagen ab. Abmelden beendet die lokale Sitzung. Die zentrale SeaSpider-Sitzung bleibt bestehen. Rollen werden beim OIDC-Login geprüft. Bei Entzug einer Rolle bestehende lokale Sitzungen des betroffenen Kontos zusätzlich in MongoDB widerrufen. Änderungen der bestätigten E-Mail-Adresse werden nicht automatisch übernommen.
+
+## Kontoumwandlung ab 0.6.11
+
+In der Werkbank unter „Meine Daten“ kann ein per E-Mail angemeldeter Nutzer den Zugang mit „In Konto umwandeln“ in ein Konto mit Benutzername und Kennwort umwandeln. SeaSpider 0.2.5 muss vorher installiert sein; die bestehende Standard-Client-ID `probier-mein-bier`, das vorhandene Client-Secret und die registrierte Redirect-URI bleiben unverändert. Kein zusätzlicher Platform-Eintrag, keine neue Freigabe und keine Änderung der Domain oder des SMTP-Relays.
+
+Der App-Server übermittelt die bestätigte E-Mail und die Zugangsdaten ausschließlich an den konfigurierten HTTPS-Issuer. SeaSpider legt ein aktives, nicht administratives Konto mit genau einer App-Freigabe `user` an. Ein einmaliges, kurzlebiges Ticket wird über Pushed Authorization Requests (PAR) in den vorhandenen OIDC-Ablauf mit PKCE/State/Nonce eingebunden. Die App speichert das Kennwort nicht. Die bestehende App-ID und alle zugeordneten Daten bleiben erhalten. Die Anmeldung per E-Mail ist weiterhin als niedrige Berechtigungsstufe möglich. Vorhandene zentrale Konten werden nicht überschrieben; alternativ „Mit bestehendem Konto anmelden“ wählen.
+
+15–128 Zeichen, lange Passphrasen, keine erzwungenen Zeichengruppen; Serverprüfung mit lokaler Schwachpasswortliste und scrypt-Hash für neue umgewandelte Konten. Keine externe Leak-Datenbank-Abfrage. Bestehende SeaSpider-Passwort-Hashes bleiben kompatibel.
+
+Anzeigename und freiwillige Anschrift sind in der Werkbank bearbeitbar. Die Adresse wird ausschließlich im eigenen Profil ausgegeben, auch nicht im Adminbereich oder in öffentlichen Listen. Sie wird nicht automatisch in Anfragen übertragen. Die bestätigte E-Mail bleibt unverändert.
+
+### Sicherheit und Betrieb
+
+Der MongoDB-Treiber 6.21 hat eine bekannte CSOT-Schwachstelle (GHSA-77w5-j825-v4qm). Das experimentelle timeoutMS wurde aus App-Client und Ping entfernt; Socket-/Verbindungs-/Wartezeitlimits bleiben bestehen. Die Platform nutzt mongodb:// und keine MongoDB-OIDC-Authentifizierung; die Treiberwarnungen zu SRV/OIDC betreffen diese Konfiguration daher nicht. Kein Treiber-Major-Upgrade ohne separate Prüfung der MongoDB-4.4-Kompatibilität. Verwende mongodb:// ohne timeoutMS-URI-Parameter.
+
+## Registrierung mit Google (ab 0.6.12)
+
+Über „Mit Google registrieren“ können Gäste ein Konto erstellen und per Mail eingeloggte Nutzer ihren Zugang unter „Meine Daten“ umwandeln. SeaSpider muss bereits für Google konfiguriert sein (siehe dessen GOOGLE-INTEGRATION.md). Es werden keine neuen Platform-Variablen benötigt.
+
+Es gilt die von Google verifizierte E-Mail-Adresse. Bei einer Umwandlung bleiben Nutzer-ID, Biere, Bewertungen, Anfragen und Profil erhalten; eine abweichende alte Mailadresse wird ersetzt und alte Sitzungen sowie offene Mail-Codes werden entwertet. Existierende Fremdkonten werden nicht zusammengeführt. Bei einem Konflikt bleibt das vorhandene App-Profil unverändert.
+
+Neue Konten erhalten ausschließlich die Rolle `user` für Probier mein Bier. Bei erfolgreicher Registrierung bzw. Umwandlung wird über das bestehende SMTP-Relay eine deutsch-englische Willkommensmail an die bestätigte Adresse verschickt. Bei einem Versandfehler bleibt die Registrierung gültig und die Mail wird bei einem späteren Konto-Login erneut versucht. Ein erfolgreicher Versand wird gespeichert; ein erneuter Login löst normalerweise keine weitere Mail aus. (Bei einem Prozessabbruch unmittelbar nach SMTP-Annahme kann ein erneuter Versand nicht ausgeschlossen werden.)
+
+Prüfung: 20 Unit-/Integrationstests (MongoDB 7, SMTP-Testserver, simulierte Google-Claims), ein Chromium-E2E-Test sowie ein gemeinsamer Test mit echtem SeaSpider bis zur Weiterleitung an Google erfolgreich. Keine Live-Google-Anmeldung mit realen Zugangsdaten. Die bestehende MongoDB-Auditwarnung bleibt offen; keine neue Abhängigkeit.
+
+## Profilbearbeitung (ab 0.6.13)
+
+Bei Anmeldung per E-Mail-Code zeigt „Meine Daten“ nur die unveränderliche E-Mail-Adresse und (sofern verfügbar) die Kontoumwandlung bzw. Kontoanmeldung an. Anzeigename und Anschrift können ausschließlich in einer aktiven SeaSpider-Sitzung bearbeitet werden. Die Profil-API verweigert Mail-Sitzungen auch bei bereits verknüpften Konten den Schreibzugriff (HTTP 403) und liefert ihnen keine privaten Adressdaten. Bereits gespeicherte Profildaten bleiben erhalten.
