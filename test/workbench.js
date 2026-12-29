@@ -330,6 +330,10 @@ test('Anfrage-Lebenszyklus: Versand, Übergabe, Ablehnung, Datum, Abschluss und 
   assert.equal(incoming.completed, false);
   assert.equal(incoming.status, 'shipped');
   const r = await requester.api('reviews', 201, scores);
+  const completedRow = await db.collection('requests').findOne({ id: q.id });
+  assert.equal(completedRow.shippingAddress, undefined);
+  assert.equal(completedRow.message, undefined);
+  assert.ok(completedRow.contactPurgedAt);
   for (const client of [owner, requester]) {
     const current = (await client.api('bootstrap')).requests.find(
       (x) => x.id === q.id,

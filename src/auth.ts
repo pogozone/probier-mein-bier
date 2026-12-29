@@ -1,5 +1,5 @@
 import { IncomingMessage, ServerResponse } from "node:http";
-import { randomBytes, randomInt, createHash, createHmac } from "node:crypto";
+import { randomBytes, randomInt, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import nodemailer from "nodemailer";
 import { db, users, mailEvents } from "./database";
 import {
@@ -12,7 +12,8 @@ import {
   mail,
 } from "./config";
 import { send, parseBody, HttpError } from "./http";
-export type Actor = { id: string; sea: boolean; admin: boolean };
+import { throttle, clientIp } from "./security";
+export type Actor = { id: string; sea: boolean; admin: boolean; recent?: boolean };
 const random = () => randomBytes(32).toString("hex");
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 const now = () => new Date();
@@ -22,6 +23,7 @@ const sessions = db.collection<{
   id: string;
   sea: boolean;
   role?: "user" | "admin";
+  issuedAt?: Date;
   authVersion?: number;
   expires: Date;
 }>("sessions");
@@ -32,9 +34,6 @@ const pins = db.collection<{
   attempts: number;
   expires: Date;
 }>("otp");
-const limits = db.collection<{ _id: string; n: number; expires: Date }>(
-  "limits",
-);
 const flows = db.collection<{
   _id: string;
   state: string;
@@ -77,6 +76,13 @@ export async function actor(req: IncomingMessage): Promise<Actor> {
     (await sessions.findOne({ _id: hash(token), expires: { $gt: now() } }));
   const guest = { id: "", sea: false, admin: false };
   if (!session) return guest;
+  // Old SeaSpider sessions had no issuance timestamp and retained roles for 30 days.
+  // Expire these immediately and enforce a bounded reauthentication interval.
+  if (session.sea && (!session.issuedAt || Date.now() - session.issuedAt.getTime() >=
+      (session.role === "admin" ? 15 : 60) * 60000)) {
+    await sessions.deleteOne({ _id: session._id });
+    return guest;
+  }
   const user = await users.findOne(
     { id: session.id },
     { projection: { suspendedAt: 1, authVersion: 1 } },
@@ -95,6 +101,7 @@ export async function actor(req: IncomingMessage): Promise<Actor> {
     id: session.id,
     sea: session.sea,
     admin: session.sea && session.role === "admin",
+    recent: !!session.issuedAt && Date.now() - session.issuedAt.getTime() <= 600000,
   };
 }
 async function login(
@@ -115,7 +122,7 @@ async function login(
     { id },
     { $max: { lastActivityAt: now().toISOString() } },
   );
-  const ttl = 30 * 86400,
+  const ttl = sea ? (role === "admin" ? 15 * 60 : 60 * 60) : 7 * 86400,
     token = random();
   await sessions.deleteOne({ _id: hash(read(req, "sid")) });
   await sessions.insertOne({
@@ -123,6 +130,7 @@ async function login(
     id,
     sea,
     role,
+    issuedAt: now(),
     authVersion: current.authVersion ?? 0,
     expires: later(ttl),
   });
@@ -164,6 +172,8 @@ export async function notify(id: string, message: string) {
       await logMailFailure("notification_failed", { code: "NO_RECIPIENT" });
       return false;
     }
+    await throttle("notification:recipient:" + id, 40, 3600);
+    await throttle("notification:global", 300, 3600);
     await sendMail({
       to: user.email,
       subject: "Probier mein Bier · Werkbank",
@@ -228,18 +238,6 @@ async function welcome(id: string) {
       { $unset: { welcomeClaimUntil: "" } },
     );
   }
-}
-async function throttle(key: string, max: number, seconds: number) {
-  const result = await limits.findOneAndUpdate(
-    { _id: hash(key + ":" + Math.floor(Date.now() / 1000 / seconds)) },
-    { $inc: { n: 1 }, $setOnInsert: { expires: later(seconds * 2) } },
-    { upsert: true, returnDocument: "after" },
-  );
-  if (!result || result.n > max)
-    throw new HttpError(
-      429,
-      "Zu viele Versuche. Bitte später erneut versuchen.",
-    );
 }
 const proof = (token: string, pin: string) =>
   createHmac("sha256", token).update(pin).digest("hex");
@@ -452,7 +450,7 @@ export async function auth(
     for (const k of ["sid", "flow", "pin"]) cookie(res, k, "", 0);
     return send(res, 200, { ok: true });
   }
-  const ip = req.socket.remoteAddress || "unknown";
+  const ip = clientIp(req);
   if (action === "google-register") {
     if (!seaEnabled || clientId !== "probier-mein-bier")
       throw new HttpError(
@@ -700,8 +698,9 @@ export async function auth(
       !/^[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)
     )
       throw new HttpError(400, "Bitte gültige E-Mail-Adresse eingeben.");
-    await throttle("mail" + ip, 40, 600);
-    await throttle("address" + email, 4, 900);
+    await throttle("mail:" + ip, 30, 600);
+    await throttle("mail:global", 150, 3600);
+    await throttle("address:" + email, 4, 900);
     const token = random(),
       pin = String(randomInt(1000000)).padStart(6, "0");
     await pins.deleteOne({ _id: hash(read(req, "pin")) });
@@ -733,16 +732,19 @@ export async function auth(
     return send(res, 200, { ok: true });
   }
   if (action === "verify") {
-    await throttle("verify" + ip, 120, 600);
+    await throttle("verify:" + ip, 100, 600);
+    await throttle("verify:global", 1000, 3600);
     const token = read(req, "pin"),
-      body = await parseBody(req);
+      body = await parseBody(req, 4096);
     const entry = await pins.findOneAndUpdate(
       { _id: hash(token), expires: { $gt: now() }, attempts: { $lt: 5 } },
       { $inc: { attempts: 1 } },
     );
+    if (entry) await throttle("verify:address:" + entry.email, 15, 900);
     if (
       !entry ||
-      entry.proof !== proof(token, String(body.pin)) ||
+      !/^\d{6}$/.test(String(body.pin)) ||
+      !timingSafeEqual(Buffer.from(entry.proof, "hex"), Buffer.from(proof(token, String(body.pin)), "hex")) ||
       !(await pins.deleteOne({ _id: entry._id })).deletedCount
     )
       throw new HttpError(

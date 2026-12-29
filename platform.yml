@@ -3,7 +3,7 @@ manifestVersion: "1"
 app:
   name: probier-mein-bier
   displayName: "Probier mein Bier"
-  version: "0.6.13"
+  version: "0.6.17"
 
 docker:
   dockerfile: Dockerfile
@@ -54,4 +54,14 @@ environment:
   SEASPIDER_CLIENT_SECRET:
     source: SEASPIDER_CLIENT_SECRET
     scope: instance
+    required: false
+
+  TRUSTED_PROXY_IPS:
+    source: TRUSTED_PROXY_IPS
+    scope: instance
+    required: false
+  REQUEST_CONTACT_RETENTION_DAYS:
+    source: REQUEST_CONTACT_RETENTION_DAYS
+    scope: instance
+    default: "90"
     required: false

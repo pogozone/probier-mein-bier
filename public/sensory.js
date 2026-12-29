@@ -60,8 +60,9 @@ function sensoryHtml(profile, reviews, target) {
   ${own ? `<polygon points="${polygon((m) => m.own / m.max)}" fill="none" stroke="var(--copper)" stroke-width="3" stroke-dasharray="6 4"/>` : ''}
   </svg>
   <div class="small">Durchgezogen · Mittelwert aller Bewertungen${own ? '<br>Gestrichelt · deine Bewertung' : ''}<br>Jeder Ring entspricht 25 % des möglichen Werts.</div>
-  <table><thead><tr><th>Merkmal</th><th>Ø</th>${own ? '<th>Du</th>' : ''}<th>σ</th></tr></thead>
-  <tbody>${metrics.map((m) => `<tr><th>${labels[m.key]}</th><td>${fmt(m.mean)}/${m.max}</td>${own ? `<td>${fmt(m.own)}</td>` : ''}<td>${m.deviation === null ? '–' : fmt(m.deviation)}</td></tr>`).join('')}</tbody></table>
+  <table><thead><tr><th>Merkmal</th><th>Ø</th><th>Median</th>${own ? '<th>Du</th>' : ''}<th>σ</th></tr></thead>
+  <tbody>${metrics.map((m) => `<tr><th>${labels[m.key]}</th><td>${fmt(m.mean)}/${m.max}</td><td>${fmt(m.median)}</td>${own ? `<td>${fmt(m.own)}</td>` : ''}<td>${m.deviation === null ? '–' : fmt(m.deviation)}</td></tr>`).join('')}</tbody></table>
+  ${profile.count > 1 ? `<details><summary>Punkteverteilung pro Merkmal</summary><dl>${metrics.map(m=>`<dt>${labels[m.key]}</dt><dd>${m.distribution.filter(v=>v.count>0).map(v=>`${v.score} Punkte: ${v.count} Bewertung(en)`).join(' · ')}</dd>`).join('')}</dl></details>` : '<p class="small">Eine Einzelbewertung erlaubt keine Aussage über Streuung oder Qualitätsentwicklung.</p>'}
   <div class="small">σ zeigt die Streuung in Punkten ab zwei Bewertungen.</div>
   ${goals.length ? `<p><b>Stilziel des Brauers</b><br>${goals.join('<br>')}</p><div class="small">Abgleich nach Wortlaut. Nicht genannte Aromen können trotzdem vorhanden sein.</div>` : ''}
   ${terms('descriptors', 'Aromen · Nennungen')}${terms('faults', 'Vermutete Bierfehler · Nennungen')}

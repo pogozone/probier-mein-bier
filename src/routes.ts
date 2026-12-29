@@ -3,6 +3,9 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { send, parseBody, HttpError } from "./http";
 import { actor, auth, notify } from "./auth";
 import { base } from "./config";
+import { throttle, clientIp } from "./security";
+import { moderationRoute, adminReports, assertNotBlocked } from "./moderation";
+import { contactUnset, contactExpired, personalExport, requestAccountDeletion } from "./privacy";
 import { beers, requests, reviews, users } from "./database";
 import { catalog } from "./catalog";
 import { withBeerLock, deleteBeer } from "./beer-lifecycle";
@@ -27,7 +30,7 @@ export async function route(
         "Bitte lade die Seite neu und wiederhole die Anfrage.",
       );
     }
-    if (req.headers.origin && req.headers.origin !== base.origin) {
+    if (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && req.headers.origin !== base.origin)) {
       console.warn("request_rejected: public_origin_mismatch");
       throw new HttpError(
         403,
@@ -36,12 +39,30 @@ export async function route(
     }
   }
   const who = await actor(req);
+  const ip = clientIp(req);
+  await throttle("api:ip:" + ip, 3000, 60);
+  if (who.id) await throttle("api:user:" + who.id, 180, 60);
+  if (req.method !== "GET" && who.id && !url.pathname.startsWith("/api/auth/")) await throttle("write:" + who.id, 45, 600);
   if (url.pathname.startsWith("/api/auth/")) return auth(req, res, url, who);
+  if (url.pathname.startsWith("/api/admin/reports")) return adminReports(req, res, url, who);
+  if (url.pathname.startsWith("/api/blocks") || url.pathname === "/api/reports") return moderationRoute(req,res,url,who);
   if (url.pathname.startsWith("/api/admin/"))
     return adminRoute(req, res, url, who);
   const { bootstrap, card, detail, dashboard } = catalog(who);
   if (req.method !== "GET" && !who.id)
     throw new HttpError(401, "Bitte anmelden.");
+  if (url.pathname === "/api/profile/export" && req.method === "GET") {
+    if (!who.id) throw new HttpError(401, "Bitte anmelden.");
+    await throttle("export:" + who.id, 3, 3600);
+    return send(res, 200, await personalExport(who.id));
+  }
+  if (url.pathname === "/api/profile" && req.method === "DELETE") {
+    const body = await parseBody(req, 1024);
+    if (body.confirmation !== "KONTO LÖSCHEN") throw new HttpError(400, "Bitte KONTO LÖSCHEN zur Bestätigung eingeben.");
+    if (!who.recent) throw new HttpError(403, "Bitte melde dich erneut an, um dein Konto zu löschen.");
+    await requestAccountDeletion(who.id);
+    return send(res, 200, { ok: true });
+  }
   if (url.pathname === "/api/profile" && req.method === "PATCH") {
     if (!who.sea)
       throw new HttpError(
@@ -114,9 +135,12 @@ export async function route(
   }
   if (req.method === "GET" && url.pathname === "/api/bootstrap") {
     const page = Number(url.searchParams.get("page") ?? 1);
-    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000)
+    if (!Number.isSafeInteger(page) || page < 1 || page > 500)
       throw new HttpError(400, "Ungültige Seite.");
-    return send(res, 200, await bootstrap(page));
+    const search = (url.searchParams.get("search") || "").trim();
+    const workPage = Number(url.searchParams.get("workPage") || 1);
+    if (search.length > 80 || !Number.isSafeInteger(workPage) || workPage < 1 || workPage > 500) throw new HttpError(400, "Ungültige Suche oder Werkbankseite.");
+    return send(res, 200, await bootstrap(page, search, url.searchParams.get("available") === "1", workPage));
   }
   if (req.method === "POST" && url.pathname === "/api/beers") {
     return createBeer(req, res, who);
@@ -200,6 +224,8 @@ export async function route(
     return send(res, 200, await card(availabilityMatch[1]));
   }
   if (req.method === "POST" && url.pathname === "/api/requests") {
+    await throttle("inquiry:" + who.id, 15, 3600);
+    await throttle("inquiry:day:" + who.id, 40, 86400);
     return createInquiry(req, res, who);
   }
 
@@ -237,7 +263,8 @@ export async function route(
       let message: string,
         recipient = current.requesterId;
       if (status === "pickup_reply") {
-        if (!pending || current.handover === "shipping")
+        await assertNotBlocked(who.id, current.requesterId);
+        if (!pending || current.handover === "shipping" || contactExpired(current))
           throw new HttpError(409, "Nur bei einer offenen Abholung möglich.");
         if (
           typeof body.message !== "string" ||
@@ -296,16 +323,19 @@ export async function route(
                 $set: {
                   status,
                   active: false,
+                  contactPurgedAt: now,
                   ...(isCancel
                     ? { cancelledAt: now }
                     : { declinedAt: now, declineMessage: message }),
                   history: [...requestHistory(current), { status, at: now }],
                 },
+                $unset: contactUnset,
               },
             );
           } else {
             if (status !== "shipped" && status !== "handed_over")
               throw new HttpError(400, "Ungültiger Status.");
+            if (current.contactPurgedAt && current.handover === "shipping") throw new HttpError(409, "Versandadresse wurde gelöscht. Bitte eine neue Anfrage stellen.");
             if (beer.hidden)
               throw new HttpError(409, "Das Bier ist verborgen.");
             if (

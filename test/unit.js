@@ -1,7 +1,7 @@
 process.env.NODE_ENV = 'test';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { settings } = require('../dist/config');
+const { settings, publicUrl } = require('../dist/config');
 const { sensory, limits } = require('../dist/sensory');
 test('Konfiguration', () => {
   assert.equal(settings({}).port, 3411);
@@ -13,6 +13,14 @@ test('Konfiguration', () => {
     { SEED_DEMO: 'yes' },
   ])
     assert.throws(() => settings(env));
+});
+test('Platform: lokales HTTP mit NODE_ENV=production, externe URL nur HTTPS', () => {
+  const env = { NODE_ENV: 'production' };
+  for (const host of ['127.0.0.1', 'localhost', '[::1]'])
+    assert.equal(publicUrl({ ...env, PUBLIC_URL: 'http://' + host + ':3411/' }, 3411).protocol, 'http:');
+  assert.equal(publicUrl({ ...env, PUBLIC_URL: 'https://example.org/probier-mein-bier/' }, 3411).href, 'https://example.org/probier-mein-bier/');
+  for (const url of [undefined, '', 'http://example.org/', 'http://localhost.example.org/', 'http://192.168.1.1/', 'https://user:pass@example.org/', 'https://example.org/?token=x'])
+    assert.throws(() => publicUrl({ ...env, PUBLIC_URL: url }, 3411));
 });
 test('Leere und einzelne Verkostung', () => {
   assert.equal(sensory([], 'u1'), null);
@@ -29,6 +37,8 @@ test('Mittelwert, eigene Punkte und Populationsstreuung', () => {
     own: 12,
     max: 20,
     deviation: 4,
+    median: 16,
+    distribution: Array.from({length: 21}, (_, score) => ({score, count: score === 12 || score === 20 ? 1 : 0})),
   });
 });
 const { mailSettings } = require('../dist/mail');

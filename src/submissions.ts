@@ -13,6 +13,9 @@ import {
 } from './uploads';
 import { withBeerLock } from './beer-lifecycle';
 import { appendRequestEvent, terminalStatuses } from './request-lifecycle';
+import { purgeContact } from './privacy';
+import { boundedText, throttle } from './security';
+import { assertNotBlocked } from './moderation';
 function id(prefix: string) {
   return prefix + '_' + crypto.randomBytes(6).toString('hex');
 }
@@ -29,6 +32,10 @@ export async function createBeer(
   if (Buffer.byteLength(JSON.stringify(fieldsOnly)) > 1000000)
     throw new HttpError(413, 'Anfrage zu groß.');
   body.ownerId = actor.id;
+  for (const [field, max] of Object.entries({ name: 150, style: 100, postalCode: 20, city: 100, recipeKey: 100, styleTarget: 200, description: 4000, exchangeWanted: 1000, brewDate: 30, abv: 30, originalGravity: 30 })) {
+    if (body[field] != null) boundedText(["abv", "originalGravity"].includes(field) && typeof body[field] === "number" ? String(body[field]) : body[field], max, field);
+  }
+  if (!edit && await beers.countDocuments({ownerId: actor.id}, {limit: 201}) >= 200) throw new HttpError(409, 'Maximal 200 eigene Biere.');
   const required = ['ownerId', 'name', 'style', 'postalCode', 'city'];
   if (required.some((key) => !String(body[key] || '').trim())) {
     return send(res, 400, { error: 'Pflichtfelder fehlen.' });
@@ -182,7 +189,9 @@ export async function createInquiry(
   res: ServerResponse,
   actor: Actor,
 ) {
-  const body = await parseBody(req);
+  const body = await parseBody(req, 16384);
+  boundedText(body.message, 2000, 'Nachricht');
+  boundedText(body.offer, 1000, 'Angebot');
   body.requesterId = actor.id;
   return withBeerLock(body.beerId || '', async () => {
     const beer = await beers.findOne(
@@ -271,6 +280,8 @@ export async function createInquiry(
       createdAt,
     };
 
+    await assertNotBlocked(actor.id, beer.ownerId);
+    await throttle('inquiry:recipient:'+actor.id+':'+beer.ownerId, 8, 3600);
     await requests.insertOne({ ...request });
     const notified = await notify(
       beer.ownerId,
@@ -294,7 +305,8 @@ export async function createReview(
   actor: Actor,
   edit?: string,
 ) {
-  const body = await parseBody(req);
+  const body = await parseBody(req, 32768);
+  for (const value of Object.values(body.notes || {})) boundedText(value, 2000, 'Bewertungstext');
   body.reviewerId = actor.id;
   if (edit) {
     const previous = await reviews.findOne({ id: edit, reviewerId: actor.id });
@@ -380,6 +392,7 @@ export async function createReview(
       return send(res, 200, { ok: true });
     }
     await reviews.insertOne({ ...review });
+    await purgeContact(request.id);
     await appendRequestEvent(request.id, 'reviewed', review.createdAt);
     const beer = await beers.findOne({ id: request.beerId });
     if (beer)

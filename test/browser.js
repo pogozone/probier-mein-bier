@@ -28,7 +28,15 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     await page.waitForSelector("[data-logout]");
   }
   await page.goto(a);
+  await page.waitForFunction(() => {
+    const image = document.querySelector('.hero-art-image img');
+    return image?.complete && image.naturalWidth > 0;
+  });
   await page.waitForSelector(".card");
+  await page.fill("#marketSearch [name=search]", "Isar");
+  await click("#marketSearch button[type=submit]");
+  await page.waitForSelector("article:has-text(\"Isar Lager\")");
+  await click("[data-reset-search]");
   if (process.env.PORTFOLIO)
     await page.screenshot({ path: "docs/bierregal.png" });
   await click(".nav-link[data-view=new]");
@@ -59,6 +67,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     "owner@example.org",
   );
   assert.equal(await page.locator("#profileForm").count(), 0);
+  assert.equal(await page.locator("[data-personal-export]").count(), 1);
   await click("[data-workbench=beers]");
   await page.goto(b);
   const sample = await db
@@ -80,6 +89,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   });
   await click('article:has-text("Melonaut Test") [data-detail]');
   await page.waitForSelector("dialog .empty");
+  assert.match(await page.innerText("dialog .empty"), /Melde dich an/);
   assert.equal(await page.locator(".sensory").count(), 0);
   await click("[data-close]");
   await click('article:has-text("Melonaut Test") [data-request]');
@@ -136,6 +146,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   await page.waitForSelector(".sensory");
   assert.match(await page.innerText(".sensory"), /melone/);
   assert.equal(await page.locator(".review").count(), 1);
+  assert.match(await page.innerText("dialog"), /nur deine eigene Bewertung/);
   await click("[data-revise]");
   await fill("flavor", "18");
   await click("#reviewForm .acid");
@@ -158,6 +169,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   if (await page.locator("[data-convert-account]").count()) {
     assert.equal(await page.locator("#account [data-sea]").count(), 0);
     assert.equal(await page.locator("#profileForm").count(), 0);
+  assert.equal(await page.locator("[data-personal-export]").count(), 1);
     await click("[data-convert-account]");
     assert.doesNotMatch(await page.innerText("#conversionForm"), /SeaSpider/);
     assert.equal(
@@ -226,13 +238,22 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     await click("[data-convert-account]");
   await click("[data-existing-account]");
   await page.waitForSelector("[data-dashboard]");
-  await click("[data-view=mine]");
+  await click("[data-view=market]");
+  await click('article:has-text("Melonaut Test") [data-detail]');
+  await page.waitForSelector("dialog [data-my-requests]");
+  assert.match(await page.innerText("dialog"), /Du hast dieses Bier angefragt, aber noch nicht bewertet/);
+  assert.match(await page.innerText("dialog"), /Meine Anfragen.*Bewertung schreiben/);
+  await click("dialog [data-my-requests]");
+  await page.waitForSelector("[data-workbench=requests][aria-pressed=true]");
+  await page.waitForSelector("[data-review]");
   await click("[data-workbench=admin]");
   await page.waitForSelector(".admin-table");
-  assert.equal(await page.locator("[data-admin-tab]").count(), 8);
+  assert.equal(await page.locator("[data-admin-tab]").count(), 9);
   await click("[data-admin-tab=users]");
   await page.waitForSelector(".admin-table");
   assert.match(await page.innerText(".admin-table"), /Registrierung/);
+  await click("[data-admin-tab=reports]");
+  await page.waitForSelector('#admin-result p:has-text("Keine offenen Meldungen")');
   await click("[data-admin-tab=system]");
   await page.waitForSelector("#admin-result h3");
   assert.match(await page.innerText("#admin-result"), /SMTP-Relay/);

@@ -25,6 +25,7 @@ export interface Beer {
 }
 interface User {
   authVersion?: number;
+  accountDeleting?: boolean;
   welcomePending?: boolean;
   welcomeClaimUntil?: Date;
   welcomeSentAt?: string;
@@ -71,6 +72,9 @@ export interface Inquiry {
   };
   pickupNote?: string;
   pickupReply?: string;
+  contactPurgedAt?: string;
+  message?: string;
+  offer?: string;
   archivedAt?: string;
   archivedCompleted?: boolean;
   cancelledAt?: string;
@@ -90,7 +94,7 @@ export interface Inquiry {
 export const client = new MongoClient(config.uri, {
   serverSelectionTimeoutMS: 2200,
   connectTimeoutMS: 2200,
-  // Avoid experimental CSOT on driver 6.21 (GHSA-77w5-j825-v4qm).
+  maxPoolSize: 20,
   socketTimeoutMS: 4000,
   waitQueueTimeoutMS: 4000,
 });
@@ -134,6 +138,10 @@ export async function initialize() {
   for (const name of ["users", "beers", "requests", "reviews"])
     await db.collection(name).createIndex({ id: 1 }, { unique: true });
   await Promise.all([
+    db.collection("blocks").createIndex({ownerId:1,blockedId:1},{unique:true}),
+    db.collection("blocks").createIndex({blockedId:1}),
+    db.collection("reports").createIndex({id:1},{unique:true}),
+    db.collection("reports").createIndex({status:1,createdAt:1}),
     audit.createIndex({ createdAt: -1 }),
     audit.createIndex({ id: 1 }, { unique: true }),
     mailEvents.createIndex({ at: 1 }, { expireAfterSeconds: 30 * 86400 }),
@@ -149,6 +157,7 @@ export async function initialize() {
     beers.createIndex({ ownerId: 1, createdAt: -1 }),
     requests.createIndex({ beerId: 1, requesterId: 1 }),
     requests.createIndex({ requesterId: 1, createdAt: -1 }),
+    requests.createIndex({ createdAt: 1 }),
     requests.createIndex({ ownerId: 1, createdAt: -1 }),
     requests.createIndex({ status: 1, fulfilledAt: 1, reminderSentAt: 1 }),
     reviews.createIndex({ requestId: 1 }, { unique: true }),

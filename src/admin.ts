@@ -16,6 +16,7 @@ import {
   users,
 } from "./database";
 import { HttpError, parseBody, send } from "./http";
+import { throttle, literalSearch } from "./security";
 import { mailEnabled } from "./config";
 import { uploadDir } from "./uploads";
 import { withBeerLock } from "./beer-lifecycle";
@@ -364,7 +365,7 @@ export function listQuery(url: URL, plan: (typeof plans)[string]) {
       throw new HttpError(400, "Ungültige Seitengröße oder Seite.");
     return n;
   };
-  const page = num("page", 1, 100000),
+  const page = num("page", 1, 500),
     pageSize = num("pageSize", 20, 100);
   const sort = url.searchParams.get("sort") || plan.defaultSort;
   const direction = url.searchParams.get("direction") || "desc";
@@ -373,7 +374,7 @@ export function listQuery(url: URL, plan: (typeof plans)[string]) {
   if (
     !plan.fields.includes(sort) ||
     !["asc", "desc"].includes(direction) ||
-    search.length > 100 ||
+    search.length > 80 ||
     (filter && !Object.hasOwn(plan.filters || {}, filter))
   )
     throw new HttpError(
@@ -412,9 +413,9 @@ async function list(url: URL, plan: (typeof plans)[string]) {
   const { pipeline, page, pageSize } = listQuery(url, plan);
   const [result] = await db
     .collection(plan.collection)
-    .aggregate(pipeline)
+    .aggregate(pipeline, { maxTimeMS: 2500, allowDiskUse: false })
     .toArray();
-  return { rows: result.rows, total: result.total[0]?.n || 0, page, pageSize };
+  return { rows: result?.rows || [], total: result?.total[0]?.n || 0, page, pageSize };
 }
 async function statistics() {
   const monthly = (collection: string) =>
@@ -435,7 +436,7 @@ async function statistics() {
           },
         },
         { $sort: { _id: 1 } },
-      ])
+      ], { maxTimeMS: 2500, allowDiskUse: false })
       .toArray();
   const [
     userCount,
@@ -447,15 +448,15 @@ async function statistics() {
     reviewActivity,
     styles,
   ] = await Promise.all([
-    users.countDocuments(),
-    beers.countDocuments(),
-    requests.countDocuments(),
-    reviews.countDocuments(),
+    users.countDocuments({}, { maxTimeMS: 2500 }),
+    beers.countDocuments({}, { maxTimeMS: 2500 }),
+    requests.countDocuments({}, { maxTimeMS: 2500 }),
+    reviews.countDocuments({}, { maxTimeMS: 2500 }),
     users.countDocuments({
       lastActivityAt: {
         $gte: new Date(Date.now() - 30 * 86400000).toISOString(),
       },
-    }),
+    }, { maxTimeMS: 2500 }),
     monthly("users"),
     monthly("reviews"),
     beers
@@ -468,7 +469,7 @@ async function statistics() {
         },
         { $sort: { count: -1, _id: 1 } },
         { $limit: 30 },
-      ])
+      ], { maxTimeMS: 2500, allowDiskUse: false })
       .toArray(),
   ]);
   return {
@@ -518,6 +519,7 @@ async function system() {
     )
     .sort({ at: -1 })
     .limit(20)
+    .maxTimeMS(2500)
     .toArray();
   return {
     database,
@@ -552,6 +554,7 @@ async function moderate(
   }
   await audit.updateOne({ id: entry.id }, { $set: { outcome: "success" } });
 }
+let adminReads = 0;
 export async function adminRoute(
   req: IncomingMessage,
   res: ServerResponse,
@@ -565,10 +568,14 @@ export async function adminRoute(
     );
   const key = url.pathname.slice("/api/admin/".length);
   if (req.method === "GET") {
-    if (Object.hasOwn(plans, key))
-      return send(res, 200, await list(url, plans[key]));
-    if (key === "statistics") return send(res, 200, await statistics());
-    if (key === "system") return send(res, 200, await system());
+    await throttle("admin:read:" + actor.id, 60, 60);
+    if (adminReads >= 3) throw new HttpError(429, "Zu viele gleichzeitige Admin-Abfragen. Bitte erneut versuchen.", 2);
+    adminReads++;
+    try {
+      if (Object.hasOwn(plans, key)) return send(res, 200, await list(url, plans[key]));
+      if (key === "statistics") return send(res, 200, await statistics());
+      if (key === "system") return send(res, 200, await system());
+    } finally { adminReads--; }
   }
   const match = /^(beers|users|reviews)\/([a-zA-Z0-9_-]{1,128})$/.exec(key);
   if (
@@ -639,9 +646,9 @@ export async function adminRoute(
       reason,
       async () => {
         const result = await users.updateOne(
-          { id },
+          { id, accountDeleting: { $ne: true } },
           suspended
-            ? { $set: { suspendedAt: new Date().toISOString() } }
+            ? { $set: { suspendedAt: new Date().toISOString() }, $inc: { authVersion: 1 } }
             : { $unset: { suspendedAt: "" } },
         );
         if (!result.matchedCount)

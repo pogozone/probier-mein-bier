@@ -160,6 +160,7 @@ function browser(base, services) {
       ...options,
       headers: {
         "X-PMB": "1",
+        "Content-Type": "application/json",
         cookie: [...jar].map(([k, v]) => k + "=" + v).join("; "),
       },
       redirect: "manual",

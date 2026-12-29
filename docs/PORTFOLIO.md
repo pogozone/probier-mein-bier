@@ -30,3 +30,11 @@ Die Anwendung zählt Begriffe pro Bewertung einmal und ignoriert Großschreibung
 Ich habe meine Erfahrung als Hobbybrauer und Biersommelier in eine Webanwendung für Biertausch und sensorisches Feedback übersetzt. Das TypeScript-Backend verarbeitet Anfragen und Bewertungen mit MongoDB. Eine SVG-Auswertung zeigt, wo sich Verkoster einig sind und welche Eindrücke voneinander abweichen. Mit Playwright prüfe ich den Ablauf aus Sicht zweier Brauer.
 
 **Projektstand** · Mehrbenutzerbetrieb mit passwortlosem E-Mail-Zugang und optionalem SeaSpider-Login über OpenID Connect. Die Testumgebung simuliert den OIDC-Anbieter und den Mailversand.
+
+## Aktualisierung 0.6.14 – datensparsame Lebenszyklen
+
+Anfragen behalten ihre Historie, verlieren aber Lieferanschriften und Abholinformationen nach Abschluss oder spätestens nach der Aufbewahrungsfrist. Kontolöschung sperrt zuerst das lokale Konto und bereinigt anschließend seine Daten. Persistente Markierungen unterstützen Wiederanlauf nach Fehlern. Mehrschichtige Quoten, serverseitige Objektberechtigungen, begrenzte Abfragen und normalisierte Uploads bilden ein Sicherheitsfundament. Die offene [ASVS-Matrix](security/ASVS.md) dokumentiert Nachweisgrenzen statt eine Zertifizierung zu suggerieren.
+
+Architektur: Browser (HTML/CSS/JS) → HTTPS-Reverse-Proxy → Node/TypeScript (HTTP, Auth, Katalog, Fachlogik, Moderation, Privacy, Uploads, Sensorik) → MongoDB + Upload-Volume. OIDC und SMTP-Relay sind bestehende separate Vertrauensgrenzen. Zentrale Authentifizierung ersetzt nicht die lokale Objektberechtigungsprüfung.
+
+Die Zielgruppenhypothese sind Hobbybrauer, Brauvereine und Biersommelier-Ausbildung. Gegenüber allgemeinen Bier-Ratings steht qualifiziertes Feedback zu einem konkreten Sud im Vordergrund. Ein Pilot mit 15–30 freiwilligen Brauern soll den vollständigen Tauschpfad, Zeitaufwand, abgeschlossene Bewertungen, wiederkehrende Nutzung und qualitative Rückmeldungen prüfen. Noch keine Pilotmessung oder belastbare Konkurrenzanalyse vorhanden.

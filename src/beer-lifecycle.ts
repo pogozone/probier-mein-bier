@@ -2,6 +2,7 @@ import { beers, requests, reviews, Beer } from './database';
 import { removeImage } from './uploads';
 import { HttpError } from './http';
 import { requestHistory } from './request-lifecycle';
+import { contactUnset } from './privacy';
 
 // All writes related to one beer are serialized within its app instance.
 // Platform provisions a separate database per instance.
@@ -25,7 +26,11 @@ export async function withBeerLock<T>(
   }
 }
 async function finishDeletion(beer: Beer) {
-  for (const name of beer.images || []) if (name) await removeImage(name);
+  for (const name of beer.images || []) if (name) {
+    try { await removeImage(name); } catch {
+      throw new HttpError(503, 'Bild konnte nicht entfernt werden. Das Bier bleibt verborgen; die Löschung wird erneut versucht.');
+    }
+  }
   // Archive request history before deleting reviews and the beer.
   for await (const q of requests.find({
     beerId: beer.id,
@@ -43,11 +48,12 @@ async function finishDeletion(beer: Beer) {
           ownerId: beer.ownerId,
           beerName: beer.name,
           archivedAt: now,
+          contactPurgedAt: now,
           archivedCompleted,
           active: false,
           history: [...requestHistory(q), { status: 'archived', at: now }],
         },
-        $unset: { stockOperation: '', reminderClaimUntil: '' },
+        $unset: { ...contactUnset, stockOperation: '', reminderClaimUntil: '' },
       },
     );
   }
@@ -64,6 +70,8 @@ export async function deleteBeer(id: string, ownerId: string) {
   await finishDeletion(beer);
 }
 export async function recoverDeletions() {
-  for await (const beer of beers.find({ deleting: true }))
-    await finishDeletion(beer);
+  for await (const beer of beers.find({ deleting: true })) {
+    try { await withBeerLock(beer.id, () => finishDeletion(beer)); }
+    catch (error) { console.error('beer_deletion_pending', error instanceof Error ? error.name : 'error'); }
+  }
 }

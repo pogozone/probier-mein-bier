@@ -7,6 +7,7 @@ import { route } from './routes';
 import { initializeUploads } from './uploads';
 import { recoverDeletions } from './beer-lifecycle';
 import { recoverStockOperations, sendDueReminders } from './request-lifecycle';
+import { recoverContactPurges, recoverAccountDeletions } from './privacy';
 let ready = false,
   stopping = false;
 function log(event: string, error?: unknown, operation?: string) {
@@ -33,6 +34,8 @@ async function connect() {
       await initialize();
       await recoverStockOperations();
       await recoverDeletions();
+      await recoverContactPurges();
+      await recoverAccountDeletions();
       ready = true;
       log('database_ready');
       if (process.env.NODE_ENV !== 'test' || process.env.TEST_REMINDERS === '1')
@@ -54,6 +57,9 @@ async function remind() {
     return;
   reminding = true;
   try {
+    await recoverDeletions();
+    await recoverContactPurges();
+    await recoverAccountDeletions();
     await sendDueReminders();
   } catch (error) {
     log('review_reminder_failed', error);
@@ -71,6 +77,15 @@ reminderTimer.unref();
 const server = http.createServer(async (req, res) => {
   let operation = 'other';
   try {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-Frame-Options', 'DENY');
+    if (base.protocol === 'https:') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    );
     const url = new URL(req.url || '/', 'http://localhost');
     if (base.pathname !== '/') {
       if (url.pathname === base.pathname.slice(0, -1)) {
@@ -88,12 +103,6 @@ const server = http.createServer(async (req, res) => {
     if (adminPath) operation = 'admin/' + adminPath[1];
     else if (url.pathname.startsWith('/api/')) operation = 'api';
     else if (url.pathname.startsWith('/health/')) operation = 'health';
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
-    );
     if (req.method === 'GET' && url.pathname === '/health/live')
       return send(res, 200, { status: 'live' });
     if (req.method === 'GET' && url.pathname === '/health/ready') {
@@ -113,11 +122,16 @@ const server = http.createServer(async (req, res) => {
         );
       return await route(req, res, url);
     }
-    if (req.method === 'GET' && (await serve(res, url.pathname))) return;
+    if (req.method === 'GET') {
+      operation = 'static';
+      if (await serve(res, url.pathname)) return;
+    }
     throw new HttpError(404, 'Nicht gefunden.');
   } catch (error) {
-    if (error instanceof HttpError)
+    if (error instanceof HttpError) {
+      if (error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
       return send(res, error.status, { error: error.message });
+    }
     const databaseError = databaseErrorResponse(error);
     if (databaseError?.status === 409)
       return send(res, 409, { error: databaseError.error });
@@ -127,6 +141,10 @@ const server = http.createServer(async (req, res) => {
     send(res, 500, { error: 'Interner Serverfehler.' });
   }
 });
+server.requestTimeout = 30000;
+server.headersTimeout = 10000;
+server.keepAliveTimeout = 5000;
+server.maxRequestsPerSocket = 1000;
 server.on('error', (error) => {
   log('listen_failed', error);
   process.exit(1);

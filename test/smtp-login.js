@@ -24,6 +24,7 @@ test('Anmeldecode und Sitzung hinter HTTPS-Proxy mit zentralem Maildienst', asyn
   const { start } = await fixture(t);
   const origin = 'https://test.example';
   const base = await start({
+    NODE_ENV: 'production',
     PUBLIC_URL: origin + '/probier-mein-bier/',
     SMTP_URL:
       'smtp://127.0.0.1:' + smtp.server.address().port + '/?ignoreTLS=true',
@@ -69,4 +70,15 @@ test('Anmeldecode und Sitzung hinter HTTPS-Proxy mit zentralem Maildienst', asyn
   const failed = await call('pin', { email: 'failure@example.org' });
   assert.equal(failed.status, 503);
   assert.equal(failed.headers.getSetCookie().length, 0);
+});
+
+test('Lokales Platform-Profil startet trotz NODE_ENV=production über HTTP', async (t) => {
+  const { start } = await fixture(t);
+  const base = await start({ NODE_ENV: 'production' });
+  assert.match(base, /^http:\/\/127\.0\.0\.1:/);
+  const ready = await fetch(base + '/health/ready');
+  assert.equal(ready.status, 200);
+  assert.equal(ready.headers.get('strict-transport-security'), null);
+  const bootstrap = await fetch(base + '/api/bootstrap');
+  assert.equal(bootstrap.status, 200);
 });

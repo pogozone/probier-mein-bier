@@ -6,6 +6,7 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -26,6 +27,10 @@ type Body = Record<string, unknown> & {
   exchangeType?: string;
 };
 export async function parseBody(req: IncomingMessage, maxBytes = 1000000) {
+  const length = req.headers['content-length'];
+  if (length && Number(length) > maxBytes) { req.resume(); throw new HttpError(413, 'Anfrage zu groß.'); }
+  const type = req.headers['content-type'];
+  if (type && !/^application\/json(?:\s*;|$)/i.test(type)) throw new HttpError(415, 'JSON erforderlich.');
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const part of req.iterator({ destroyOnReturn: false })) {
@@ -36,6 +41,7 @@ export async function parseBody(req: IncomingMessage, maxBytes = 1000000) {
     }
     chunks.push(part);
   }
+  if (size > 0 && !type) throw new HttpError(415, 'JSON erforderlich.');
   try {
     const obj: unknown = JSON.parse(Buffer.concat(chunks).toString() || '{}');
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw Error();
@@ -87,7 +93,13 @@ export async function serve(res: ServerResponse, url: string) {
     res.end(data);
     return true;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR')
+      return false;
+    // The path is validated above and refers only to the public tree.
+    console.error(JSON.stringify({ event: 'static_read_failed', asset: file, code }));
+    if (code === 'EACCES' || code === 'EPERM')
+      throw new HttpError(503, 'Statische Datei nicht lesbar. Dateirechte und Serverprotokoll prüfen.');
     throw e;
   }
 }

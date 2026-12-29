@@ -4,6 +4,7 @@ const state = {
   workbenchTab: "beers",
   currentUserId: "",
   requestFilters: { incoming: "all", requests: "all" },
+  search: "", availableOnly: false, workPage: 1,
 };
 const app = document.querySelector("#app");
 const dialog = document.querySelector("#dialog");
@@ -35,6 +36,7 @@ const API_BASE = new URL("./api/", document.baseURI);
 async function api(url, options = {}) {
   const endpoint = String(url).replace(/^\/api\/?/, "");
   const requestUrl = new URL(endpoint, API_BASE);
+  if (requestUrl.origin !== API_BASE.origin || !requestUrl.pathname.startsWith(API_BASE.pathname)) throw Error("Ungültige API-Adresse.");
   const response = await fetch(requestUrl, {
     ...options,
     headers: {
@@ -53,7 +55,7 @@ async function api(url, options = {}) {
 }
 
 async function load(page = state.data?.page || 1) {
-  state.data = await api("/api/bootstrap?page=" + page);
+  state.data = await api("/api/bootstrap?" + new URLSearchParams({ page, search: state.search, available: state.availableOnly ? "1" : "0", workPage: state.workPage }));
   state.currentUserId = state.data.currentUserId;
   accountBar();
   if (!state.currentUserId && state.view !== "market") state.view = "market";
@@ -164,7 +166,7 @@ function beerCard(item) {
   );
   const available = item.available && Number(item.bottles) > 0;
   return `<article class="card ${available ? "" : "unavailable"}">
-    ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} Review${item.reviewCount === 1 ? "" : "s"}</small></div>` : ""}
+    ${item.reviewCount ? `<div class="score">${item.averageScore}/50<br><small>${item.reviewCount} ${item.reviewCount === 1 ? "Bewertung" : "Bewertungen"}</small></div>` : ""}
     <div class="kicker">${esc(item.owner?.name || "")} · ${item.hidden ? "verborgen" : available ? "verfügbar" : "nicht verfügbar"}</div>
     <h3>${esc(item.name)}</h3>
     ${beerPhotos(item, true)}
@@ -172,15 +174,15 @@ function beerCard(item) {
     <p>${esc(item.description || "Noch keine Beschreibung.")}</p>
     ${offerFacts(item)}
     <div class="actions">
-      <button class="btn secondary" data-detail="${item.id}">${own && state.view === "mine" ? "Bewertungen meiner Biere" : "Ansehen"}</button>
-      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && available ? `<button class="btn acid" data-request="${item.id}">Will ich probieren</button>` : ""}
-      ${own ? `<button class="btn secondary" data-edit="${item.id}">Bearbeiten</button><button class="btn" data-toggle="${item.id}" data-next="${!item.available}">${item.available ? "Nicht verfügbar machen" : "Verfügbar machen"}</button>${item.moderatedHidden ? '<span class="small">Durch Administration verborgen</span>' : `<button class="btn secondary" data-visibility="${item.id}" data-next="${!item.hidden}">${item.hidden ? "Einblenden" : "Verbergen"}</button>`}<button class="btn secondary" data-delete-beer="${item.id}">Löschen</button>` : ""}
+      <button class="btn secondary" data-detail="${esc(item.id)}">${own && state.view === "mine" ? "Bewertungen meiner Biere" : "Ansehen"}</button>
+      ${order ? `<span class="status">${esc(requestLabel(order))}</span>` : !own && available ? `<button class="btn acid" data-request="${esc(item.id)}">Will ich probieren</button>` : ""}
+      ${own ? `<button class="btn secondary" data-edit="${esc(item.id)}">Bearbeiten</button><button class="btn" data-toggle="${esc(item.id)}" data-next="${!item.available}">${item.available ? "Nicht verfügbar machen" : "Verfügbar machen"}</button>${item.moderatedHidden ? '<span class="small">Durch Administration verborgen</span>' : `<button class="btn secondary" data-visibility="${esc(item.id)}" data-next="${!item.hidden}">${item.hidden ? "Einblenden" : "Verbergen"}</button>`}<button class="btn secondary" data-delete-beer="${esc(item.id)}">Löschen</button>` : ""}
     </div>
   </article>`;
 }
 
 function renderMarket() {
-  const beers = state.data.marketIds.map(beer);
+  const beers = state.data.marketIds.map(beer).filter(Boolean);
   const availableCount = beers.filter(
     (item) => item.available && Number(item.bottles) > 0,
   ).length;
@@ -188,11 +190,18 @@ function renderMarket() {
     <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
     <p>${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
   </div>
+  <form id="marketSearch" class="market-search"><label>Biere suchen<input name="search" maxlength="80" placeholder="Bier, Stil oder Ort" value="${esc(state.search)}"></label><label class="check"><input type="checkbox" name="available" ${state.availableOnly ? "checked" : ""}> Nur verfügbare Biere</label><button class="btn" type="submit">Suchen</button><button type="button" class="btn secondary" data-reset-search>Zurücksetzen</button></form>
   <div class="grid">${beers.length ? beers.map(beerCard).join("") : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>
   <nav class="pager" aria-label="Bierregal">
   ${state.data.page > 1 ? '<button class="btn secondary" data-page="-1">Zurück</button>' : ""}
   Seite ${state.data.page}
   ${state.data.hasNext ? '<button class="btn" data-page="1">Weiter</button>' : ""}</nav>`;
+  onSubmit(document.querySelector("#marketSearch"), async () => {
+    const form = document.querySelector("#marketSearch");
+    state.search = form.elements.search.value.trim();
+    state.availableOnly = form.elements.available.checked;
+    await load(1);
+  });
 }
 
 function requestDescription(request) {
@@ -244,6 +253,7 @@ function requestProgress(q) {
     <details class="request-history"><summary>Verlauf</summary><ul>${(q.history || []).map((h) => `<li>${esc(dateLabel(h.at))} · ${esc(actions[h.status] || h.status)}</li>`).join("")}</ul></details></div>`;
 }
 function requestContacts(q) {
+  if (q.contactPurgedAt) return '<p class="small">Kontaktdaten wurden zum Schutz der Privatsphäre gelöscht.</p>';
   const a = q.shippingAddress;
   if (q.handover === "shipping")
     return a
@@ -347,7 +357,7 @@ function renderMine() {
         state.data.reviews
           .map(
             (r) =>
-              `<div class="panel"><h3>${esc(beer(r.beerId)?.name)}</h3><button class="btn secondary" data-detail="${r.beerId}">Bier ansehen</button>${reviewHtml({ ...r, reviewer: user(state.currentUserId) })}</div>`,
+              `<div class="panel"><h3>${esc(beer(r.beerId)?.name)}</h3><button class="btn secondary" data-detail="${esc(r.beerId)}">Bier ansehen</button>${reviewHtml({ ...r, reviewer: user(state.currentUserId) })}</div>`,
           )
           .join("") || empty("Noch keine Bewertungen.");
       break;
@@ -384,7 +394,7 @@ function renderMine() {
       ([key, label]) =>
         `<button class="btn secondary" aria-pressed="${state.workbenchTab === key}" data-workbench="${key}">${label}</button>`,
     )
-    .join("")}</nav>${content}`;
+    .join("")}</nav>${content}${["reviews","requests","incoming"].includes(state.workbenchTab) ? `<nav class="pager" aria-label="Anfragen und Bewertungen">${state.workPage > 1 ? '<button class="btn secondary" data-work-page="-1">Zurück</button>' : ""} Seite ${state.workPage} ${state.data.workHasNext ? '<button class="btn secondary" data-work-page="1">Weiter</button>' : ""}</nav>` : ""}`;
   if (state.workbenchTab === "admin") mountAdmin();
   if (state.workbenchTab === "profile") mountProfile();
 }
@@ -630,8 +640,17 @@ function openRequest(beerId) {
   });
 }
 
+function reviewAccessHint(detail) {
+  if (!detail.reviewsHidden) return "";
+  if (!state.currentUserId)
+    return '<div class="empty">Melde dich an, um Bewertungen zu sehen. Wenn du auch die Bewertungen anderer lesen möchtest, brauchst du ein Konto.</div>';
+  if (!state.data.sea)
+    return '<div class="empty">Mit deiner E-Mail-Anmeldung siehst du bei fremden Bieren nur deine eigene Bewertung. Mit einem Konto kannst du auch die Bewertungen anderer lesen.</div>';
+  return '<div class="empty"><p>Du hast dieses Bier angefragt, aber noch nicht bewertet. Deshalb siehst du die Bewertungen anderer gerade nicht.</p><p>So werden die Bewertungen sichtbar:</p><ol><li>Warte, bis der Brauer den Versand oder die Übergabe bestätigt hat.</li><li>Öffne „Meine Anfragen“ und klicke auf „Bewertung schreiben“.</li><li>Bewerte das Bier und speichere. Jetzt siehst du alle Bewertungen.</li></ol><p>Auch wenn deine Anfrage abgelehnt wird oder du sie zurückziehst, sind die Bewertungen wieder sichtbar.</p><button class="btn secondary" data-my-requests>Zu meinen Anfragen</button></div>';
+}
+
 async function openDetail(beerId, focusReview) {
-  const detail = await api(`/api/beers/${beerId}`);
+  const detail = await api(`/api/beers/${encodeURIComponent(beerId)}`);
   const item = detail.beer;
   state.detail = detail;
 
@@ -642,14 +661,14 @@ async function openDetail(beerId, focusReview) {
     ${tags(item)}
     <p>${esc(item.description || "Noch keine Beschreibung.")}</p>
     ${offerFacts(item)}
-    <h3>${item.ratingsHidden ? (detail.reviews.length ? "Deine Bewertung" : "Bewertungen ausgeblendet") : item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} Review${item.reviewCount === 1 ? "" : "s"}` : "Noch keine Reviews"}</h3>
+    <h3>${item.ratingsHidden ? (detail.reviews.length ? "Deine Bewertung" : "Bewertungen ausgeblendet") : item.reviewCount ? `${item.averageScore}/50 aus ${item.reviewCount} ${item.reviewCount === 1 ? "Bewertung" : "Bewertungen"}` : "Noch keine Bewertungen"}</h3>
     ${sensoryHtml(detail.sensory, detail.reviews, item.styleTarget)}
     ${historyHtml(detail.history)}
     ${detail.reviews.length ? detail.reviews.map(reviewHtml).join("") : ""}
-    ${detail.reviewsHidden && !detail.reviews.length ? '<div class="empty">Bei einer offenen Verkostung bleiben fremde Bewertungen verborgen. Mit E-Mail siehst du bei fremden Bieren nur deine eigene Bewertung.</div>' : ""}
-    <div class="actions"><button class="btn secondary" data-close>Schließen</button></div>
+    ${reviewAccessHint(detail)}
+    <div class="actions">${state.currentUserId && item.ownerId !== state.currentUserId ? `<button class="btn secondary" data-report-beer="${esc(item.id)}">Bier melden</button><button class="btn secondary" data-block-user="${esc(item.ownerId)}">Brauer blockieren</button>` : ""}<button class="btn secondary" data-print-report>Verkostungsbericht drucken / PDF</button><button class="btn secondary" data-close>Schließen</button></div>
   </div>`;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   if (focusReview) {
     const row = [...dialog.querySelectorAll("[data-review-id]")].find(
       (el) => el.dataset.reviewId === focusReview,
@@ -663,7 +682,7 @@ async function openDetail(beerId, focusReview) {
 
 function reviewHtml(review) {
   return `<div class="review" tabindex="-1" data-review-id="${esc(review.id)}">
-    ${review.reviewerId === state.currentUserId ? `<div class="actions"><button class="btn secondary" data-revise="${review.id}">Bearbeiten</button><button class="btn secondary" data-remove="${review.id}">Löschen</button></div>` : ""}
+    ${review.reviewerId === state.currentUserId ? `<div class="actions"><button class="btn secondary" data-revise="${esc(review.id)}">Bearbeiten</button><button class="btn secondary" data-remove="${esc(review.id)}">Löschen</button></div>` : ""}
     <div class="review-score">${review.total}/50</div>
     <div class="small">${esc(review.reviewer?.name || "Reviewer")}</div>
     <div class="breakdown">
@@ -697,7 +716,7 @@ function openReview(requestId, edit) {
     `<div class="score-input"><label>${label}<textarea name="note_${key}" placeholder="Kurze Notiz"></textarea></label><label>Punkte / ${max}<input name="${key}" type="number" min="0" max="${max}" required></label></div>`;
 
   dialog.innerHTML = `<div class="dialog-inner">
-    <div class="kicker">Blind Review</div>
+    <div class="kicker">Bier bewerten</div>
     <h2>${esc(item.name)}</h2>
     <p>Bewerte das Bier nach deinem eigenen Eindruck.</p>
     <form id="reviewForm">
@@ -709,7 +728,7 @@ function openReview(requestId, edit) {
       <label>Aromen, durch Komma getrennt<input name="descriptors" placeholder="Pfirsich, Honig, Zitrus"></label>
       <label>Vermutete Bierfehler, durch Komma getrennt<input name="faults" placeholder="Optional"></label>
       <label>Was würdest du beim nächsten Sud ändern?<textarea name="nextBatch"></textarea></label>
-      <div class="actions"><button class="btn acid">Review abschicken</button><button class="btn secondary" type="button" data-close>Abbrechen</button></div>
+      <div class="actions"><button class="btn acid">Bewertung speichern</button><button class="btn secondary" type="button" data-close>Abbrechen</button></div>
     </form>
   </div>`;
   dialog.showModal();
@@ -785,6 +804,19 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if ("dashboard" in d) return await showDashboard();
+    if ("resetSearch" in d) { state.search = ""; state.availableOnly = false; return await load(1); }
+    if (d.workPage) { state.workPage += Number(d.workPage); return await load(); }
+    if ("personalExport" in d) return await exportPersonalData();
+    if ("deleteAccount" in d) return openAccountDelete();
+    if ("manageBlocks" in d) return await manageBlocks();
+    if (d.unblockUser) { await api("blocks/" + encodeURIComponent(d.unblockUser), {method:"DELETE"}); return await manageBlocks(); }
+    if (d.blockUser) {
+      if (!confirm("Diesen Brauer blockieren? Neue gegenseitige Anfragen sind dann nicht mehr möglich.")) return;
+      await api("blocks",{method:"POST",body:JSON.stringify({userId:d.blockUser})});
+      if (dialog.open) dialog.close(); return flash("Brauer blockiert. Du kannst die Sperre in Meine Daten aufheben.");
+    }
+    if (d.reportBeer) return openReport(d.reportBeer);
+    if ("printReport" in d) return window.print();
     if (
       !state.currentUserId &&
       (d.request || d.view === "new" || d.view === "mine")
@@ -794,8 +826,17 @@ document.addEventListener("click", async (event) => {
         d.request ? openRequest(d.request) : setView(d.view),
       );
     }
+    if ("myRequests" in d) {
+      if (dialog.open) dialog.close();
+      state.workbenchTab = "requests";
+      state.requestFilters.requests = "all";
+      state.workPage = 1;
+      await load();
+      return setView("mine");
+    }
     if (d.workbench) {
       state.workbenchTab = d.workbench;
+      if (state.workPage !== 1) { state.workPage = 1; return await load(); }
       return renderMine();
     }
     if (d.declineRequest) return openDeclineRequest(d.declineRequest);
@@ -925,6 +966,11 @@ dialog.addEventListener("click", (event) => {
   if (event.target === dialog) dialog.close();
 });
 
+const dialogObserver = new MutationObserver(() => {
+  const title = dialog.querySelector("h2, h3");
+  if (title) { title.id = "dialog-title"; dialog.setAttribute("aria-labelledby","dialog-title"); }
+});
+dialogObserver.observe(dialog, {childList:true, subtree:false});
 load()
   .then(resumeLogin)
   .catch((error) => {

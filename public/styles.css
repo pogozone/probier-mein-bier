@@ -1075,3 +1075,11 @@ form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
 #admin-area .panel { margin: 1rem 0; }
 #admin-area dt { font-weight: 600; }
 #admin-area dd { margin: 0 0 .75rem; }
+
+.market-search {display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0;}
+.market-search label:first-child {flex:1 1 240px;}
+.market-search .check {align-self:center;}
+:focus-visible {outline:3px solid var(--copper, #a54b18);outline-offset:3px;}
+.footer-links {display:flex;flex-wrap:wrap;gap:12px;}
+.help-page {max-width:780px;margin:32px auto;padding:24px;}
+@media print {body:has(dialog[open]) > :not(dialog) {display:none!important;} dialog[open] {position:static!important;width:100%!important;max-width:none!important;max-height:none!important;margin:0!important;overflow:visible!important;border:0!important;box-shadow:none!important;} dialog[open] .actions {display:none!important;} dialog[open] .review {break-inside:avoid;} dialog::backdrop {display:none;} }

@@ -55,3 +55,32 @@ test('Routing, PIN-Limit, CSRF, konkurrierende Anfragen und erneute Anfrage nach
     await new Promise((r) => setTimeout(r, 50));
   assert.equal(s.messages.length, 6);
 });
+
+test('Statische Bilder: PNG vollständig, fehlendes Bild 404, unlesbare Datei 503', async (t) => {
+  const { readFile, writeFile, chmod, unlink } = require('node:fs/promises');
+  const { randomUUID } = require('node:crypto');
+  const path = require('node:path');
+  const { start } = await fixture(t, true);
+  // Static content must not depend on MongoDB readiness.
+  const base = await start({}, '/demo/biere');
+  const imagePath = '/assets/kupferkessel.png';
+  const original = await readFile(path.join(__dirname, '../public', imagePath.slice(1)));
+  for (const prefix of ['', '/demo/biere']) {
+    const response = await fetch(new URL(prefix + imagePath, base));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), original);
+  }
+  assert.equal((await fetch(new URL('/assets/nicht-vorhanden.png', base))).status, 404);
+
+  if (process.getuid?.() !== 0) {
+    const name = 'permission-test-' + randomUUID() + '.png';
+    const local = path.join(__dirname, '../public/assets', name);
+    await writeFile(local, original, { flag: 'wx', mode: 0o600 });
+    t.after(() => unlink(local));
+    await chmod(local, 0o000);
+    const response = await fetch(new URL('/assets/' + name, base));
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /Dateirechte/);
+  }
+});

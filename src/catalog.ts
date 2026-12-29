@@ -1,8 +1,12 @@
-import { beers, users, requests, reviews, Beer } from "./database";
+import { beers, users, requests, reviews, Beer, Inquiry } from "./database";
 import { seaEnabled, seaRegistrationUrl, mailEnabled } from "./config";
 import { Actor } from "./auth";
 import { sensory } from "./sensory";
 import { requestHistory } from "./request-lifecycle";
+import { contactExpired, contactUnset } from "./privacy";
+import { literalSearch } from "./security";
+import { Filter } from "mongodb";
+import { HttpError } from "./http";
 
 export const clean = { projection: { _id: 0 } };
 export const publicBeer = { hidden: { $ne: true }, deleting: { $ne: true } };
@@ -14,6 +18,7 @@ export function catalog(actor: Actor) {
         { id: { $in: [...new Set(ids)] } },
         { projection: { _id: 0, id: 1, name: 1 } },
       )
+      .maxTimeMS(2500)
       .toArray();
   async function cards(
     items: Beer[],
@@ -26,7 +31,8 @@ export function catalog(actor: Actor) {
             requesterId: viewer,
             status: { $in: ["pending", "accepted", "shipped", "handed_over"] },
           })
-          .toArray()
+          .maxTimeMS(2500)
+      .toArray()
       : [];
     const blocked = new Set(open.map((r) => r.beerId));
     const stats = await reviews
@@ -40,7 +46,7 @@ export function catalog(actor: Actor) {
             own: { $max: { $cond: [{ $eq: ["$reviewerId", viewer] }, 1, 0] } },
           },
         },
-      ])
+      ], { maxTimeMS: 2500, allowDiskUse: false })
       .toArray();
     const byBeer = new Map(stats.map((s) => [s._id, s]));
     const byUser = new Map(people.map((p) => [p.id, p]));
@@ -50,7 +56,11 @@ export function catalog(actor: Actor) {
         !!viewer &&
         (beer.ownerId === viewer ||
           (actor.sea && (!blocked.has(beer.id) || !!stat?.own)));
-      const { stockOps, ...publicFields } = beer;
+        const publicFields = Object.fromEntries([
+        "id","ownerId","name","style","recipeKey","brewDate","abv","originalGravity",
+        "description","location","bottles","pickupAvailable","shippingAvailable","shippingCost",
+        "exchangeType","exchangeWanted","available","createdAt","images","hidden","moderatedHidden","stockVersion"
+      ].map(key => [key, (beer as unknown as Record<string, unknown>)[key]])) as unknown as Beer;
       return {
         ...publicFields,
         styleTarget: visible ? beer.styleTarget : undefined,
@@ -86,8 +96,12 @@ export function catalog(actor: Actor) {
             clean,
           )
           .sort({ createdAt: -1 })
-          .toArray()
+          .maxTimeMS(2500)
+          .limit(10001)
+          .maxTimeMS(2500)
+      .toArray()
       : [];
+    if (rows.length > 10000) throw new HttpError(409, "Zu viele Bewertungen für die Detailauswertung.");
     const people = new Map(
       (await profiles(rows.map((r) => r.reviewerId))).map((p) => [p.id, p]),
     );
@@ -103,21 +117,26 @@ export function catalog(actor: Actor) {
       sensory: sensory(rows, viewer),
     };
   }
-  async function bootstrap(page: number) {
+  async function bootstrap(page: number, search = "", availableOnly = false, workPage = 1) {
     const size = 12;
+    const marketFilter: Filter<Beer> = { ...publicBeer, ...(availableOnly ? { available: true, bottles: { $gt: 0 } } : {}) };
+    if (search) marketFilter.$or = ["name", "style", "location.city"].map(field => ({ [field]: { $regex: literalSearch(search), $options: "i" } }));
     const [market, mine] = await Promise.all([
       beers
-        .find(publicBeer, clean)
+        .find(marketFilter, clean)
         .sort({ createdAt: -1, id: -1 })
         .skip((page - 1) * size)
         .limit(size + 1)
-        .toArray(),
+        .maxTimeMS(2500)
+      .toArray(),
       !viewer
         ? []
         : beers
             .find({ ownerId: viewer, deleting: { $ne: true } }, clean)
             .sort({ createdAt: -1 })
-            .toArray(),
+            .limit(200)
+            .maxTimeMS(2500)
+      .toArray(),
     ]);
     let inquiries = !viewer
       ? []
@@ -126,14 +145,20 @@ export function catalog(actor: Actor) {
             {
               $or: [
                 { requesterId: viewer },
+                { ownerId: viewer },
                 { beerId: { $in: mine.map((b) => b.id) } },
                 { ownerId: viewer, archivedAt: { $exists: true } },
               ],
             },
             clean,
           )
-          .sort({ createdAt: -1 })
-          .toArray();
+          .sort({ createdAt: -1, id: -1 })
+          .skip((workPage - 1) * 100)
+          .limit(101)
+          .maxTimeMS(2500)
+      .toArray();
+    const workHasNext = inquiries.length > 100;
+    inquiries = inquiries.slice(0, 100);
     const list = market.slice(0, size);
     const all = new Map([...list, ...mine].map((b) => [b.id, b]));
     const missing = inquiries
@@ -142,7 +167,8 @@ export function catalog(actor: Actor) {
     if (missing.length)
       for (const b of await beers
         .find({ id: { $in: missing }, ...publicBeer }, clean)
-        .toArray())
+        .maxTimeMS(2500)
+      .toArray())
         all.set(b.id, b);
     inquiries = inquiries.filter((q) => q.archivedAt || all.has(q.beerId));
     const items = [...all.values()];
@@ -163,7 +189,8 @@ export function catalog(actor: Actor) {
           },
           clean,
         )
-        .toArray(),
+        .maxTimeMS(2500)
+      .toArray(),
       viewer
         ? users.findOne(
             { id: viewer },
@@ -191,7 +218,8 @@ export function catalog(actor: Actor) {
             },
           },
         )
-        .toArray(),
+        .maxTimeMS(2500)
+      .toArray(),
     ]);
     const reviewByRequest = new Map(completed.map((r) => [r.requestId, r]));
     return {
@@ -220,12 +248,15 @@ export function catalog(actor: Actor) {
           review.reviewerId === q.requesterId
             ? review.id
             : null;
-        const {
-          stockOperation,
-          reminderClaimUntil,
-          reminderAttemptAt,
-          ...visible
-        } = q;
+        const visible = Object.fromEntries([
+          "id","beerId","requesterId","ownerId","beerName","status","handover","shippingAddress",
+          "pickupNote","pickupReply","message","offer","archivedAt","archivedCompleted","cancelledAt",
+          "fulfilledAt","declinedAt","declineMessage","createdAt","contactPurgedAt"
+        ].map(key => [key, (q as unknown as Record<string, unknown>)[key]])) as unknown as Inquiry;
+        if (reviewId || contactExpired(q)) {
+          for (const key of Object.keys(contactUnset) as (keyof typeof contactUnset)[]) delete visible[key];
+          visible.contactPurgedAt = q.contactPurgedAt || q.archivedAt || q.createdAt;
+        }
         const history = requestHistory(q);
         const events =
           reviewId &&
@@ -243,6 +274,7 @@ export function catalog(actor: Actor) {
       reviews: done,
       page,
       hasNext: market.length > size,
+      workPage, workHasNext,
       marketIds: list.map((b) => b.id),
     };
   }
@@ -254,13 +286,15 @@ export function catalog(actor: Actor) {
         { projection: { id: 1, name: 1, brewDate: 1, createdAt: 1, _id: 0 } },
       )
       .sort({ brewDate: 1, createdAt: 1 })
+      .limit(201)
+      .maxTimeMS(2500)
       .toArray();
     if (series.length < 2) return [];
     const totals = await reviews
       .aggregate<{ _id: string; avg: number; n: number }>([
         { $match: { beerId: { $in: series.map((b) => b.id) } } },
         { $group: { _id: "$beerId", avg: { $avg: "$total" }, n: { $sum: 1 } } },
-      ])
+      ], { maxTimeMS: 2500, allowDiskUse: false })
       .toArray();
     const byId = new Map(totals.map((a) => [a._id, a]));
     return series.map((b) => ({
@@ -274,7 +308,10 @@ export function catalog(actor: Actor) {
     const mine = await beers
       .find({ ownerId: viewer, deleting: { $ne: true } }, clean)
       .sort({ brewDate: 1, createdAt: 1 })
+      .limit(201)
+      .maxTimeMS(2500)
       .toArray();
+    if (mine.length > 200) throw new HttpError(409, "Zu viele Sude für die Dashboard-Auswertung.");
     const own = new Set(mine.map((b) => b.id));
     const rows = await reviews
       .find(
@@ -282,13 +319,17 @@ export function catalog(actor: Actor) {
         clean,
       )
       .sort({ createdAt: 1 })
+      .limit(10001)
+      .maxTimeMS(2500)
       .toArray();
+    if (rows.length > 10000) throw new HttpError(409, "Zu viele Bewertungen für die Dashboard-Auswertung.");
     const sent = rows.filter((r) => r.reviewerId === viewer);
     const other = await beers
       .find(
         { id: { $in: sent.map((r) => r.beerId) }, ...publicBeer },
         { projection: { id: 1, name: 1, _id: 0 } },
       )
+      .maxTimeMS(2500)
       .toArray();
     return {
       batches: mine.map((b) => {

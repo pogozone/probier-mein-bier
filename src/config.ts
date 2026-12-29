@@ -27,10 +27,21 @@ export function settings(env: NodeJS.ProcessEnv) {
 }
 export const config = settings(process.env);
 const env = process.env;
-export const base = new URL(
-  (env.PUBLIC_URL || 'http://127.0.0.1:' + config.port).replace(/\/+$/, '') +
-    '/',
-);
+// Platform also uses NODE_ENV=production for local Docker instances.
+export function publicUrl(env: NodeJS.ProcessEnv, port: number): URL {
+  const configured = env.PUBLIC_URL?.trim();
+  const url = new URL((configured || 'http://127.0.0.1:' + port).replace(/\/+$/, '') + '/');
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.search || url.hash || url.username || url.password
+  )
+    throw Error('PUBLIC_URL prüfen');
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (env.NODE_ENV === 'production' && (!configured || (url.protocol !== 'https:' && !loopback)))
+    throw Error('PUBLIC_URL muss ausdrücklich konfiguriert sein. HTTP ist nur für lokale Loopback-Adressen erlaubt; sonst ist HTTPS erforderlich.');
+  return url;
+}
+export const base = publicUrl(env, config.port);
 export const issuer = (env.SEASPIDER_ISSUER || '').trim(),
   clientId = env.SEASPIDER_CLIENT_ID || '',
   secret = env.SEASPIDER_CLIENT_SECRET || '';
@@ -75,11 +86,3 @@ if (!seaEnabled) {
 export const callback = new URL('api/auth/callback', base).href;
 export const mail = mailSettings(env);
 export const mailEnabled = !!mail;
-if (
-  !['http:', 'https:'].includes(base.protocol) ||
-  base.search ||
-  base.hash ||
-  base.username ||
-  base.password
-)
-  throw Error('PUBLIC_URL prüfen');

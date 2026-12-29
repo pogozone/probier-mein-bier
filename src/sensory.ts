@@ -25,7 +25,12 @@ export function sensory(rows: Review[], viewer: string) {
     const deviation = Math.sqrt(
       values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / rows.length,
     );
+    const sorted = [...values].sort((a,b) => a-b);
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    const distribution = Array.from({length: limits[key] + 1}, (_, score) => ({ score, count: values.filter(v => v === score).length }));
     return {
+      median, distribution,
       key,
       max: limits[key],
       mean,

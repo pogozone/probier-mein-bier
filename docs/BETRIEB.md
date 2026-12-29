@@ -1,4 +1,4 @@
-# Betrieb und API · 0.6.1
+# Betrieb und API · 0.6.14
 
 ## Konfiguration
 
@@ -54,3 +54,13 @@ src/server.ts verwaltet HTTP und Lebenszyklus. src/config.ts wertet die Umgebung
 Der Bootstrap-Vertrag hat sich geändert. Externe Clients müssen marketIds zur Auswahl der Regalkarten verwenden. reviews enthält die eigenen sichtbaren Bewertungen. Weitere Einzelbewertungen kommen aus der berechtigten Detailansicht. Die Werkbank, Rezeptreihen und Einzelbewertungen sind noch nicht paginiert. Vorhandene Anfragen ohne active bleiben über die fachliche Vorprüfung erfasst. Der partielle Index greift für neu angelegte aktive Anfragen. Es gibt keine automatische Zuordnung älterer Sude zu Rezeptreihen.
 
 [Werkbank, Bildspeicherung und Update auf 0.6.8](WERKBANK-0.6.6.md)
+
+## Ergänzungen 0.6.14
+
+- GET /api/bootstrap unterstützt search (max. 80 Zeichen), available=1, page und workPage (1–500).
+- GET /api/profile/export: eigener JSON-Datenexport (nur angemeldet).
+- DELETE /api/profile: JSON confirmation="KONTO LÖSCHEN", frische Anmeldung (<10 min).
+- GET/POST /api/blocks und DELETE /api/blocks/{userId}: personenbezogene Blockliste.
+- POST /api/reports: targetType ("beer"/"user"), targetId, reason. GET/PATCH /api/admin/reports[/{id}]: offene Meldungen, Abschluss mit Begründung.
+- API-Fehler enthalten error; 429 kann Retry-After liefern. Alle Schreibzugriffe benötigen X-PMB: 1 und JSON bei nichtleerem Body.
+- TRUSTED_PROXY_IPS und REQUEST_CONTACT_RETENTION_DAYS: siehe [Sicherheit und Betrieb](security/BETRIEB.md).

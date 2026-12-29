@@ -5,6 +5,7 @@ const adminTabs = {
   reviews: "Liste der Bewertungen",
   statistics: "Statistik",
   moderation: "Moderation",
+  reports: "Meldungen",
   system: "Systemstatus",
   audit: "Audit-Log",
 };
@@ -221,6 +222,12 @@ function adminModerationDialog(type, id, value, label) {
     flash("Moderation gespeichert.");
     await load();
   });
+}
+function adminReportsList(rows) {
+  return rows.length ? adminTable(["Zeitpunkt", "Ziel", "Grund", "Aktion"], rows.map(r => [
+    esc(r.createdAt), esc(r.targetType + " / " + r.targetId), esc(r.reason || "Gelöscht"),
+    '<button class="btn secondary" data-admin-action="reports" data-id="' + esc(r.id) + '">Meldung abschließen</button>'
+  ])) : '<p>Keine offenen Meldungen.</p>';
 }
 function adminList(type, result) {
   const keys = adminColumns[type];
@@ -456,7 +463,9 @@ async function mountAdmin() {
         ? adminStats(result)
         : tab === "system"
           ? adminSystem(result)
-          : adminList(type, result);
+          : tab === "reports"
+            ? adminReportsList(result.rows)
+            : adminList(type, result);
     const form = area.querySelector("#adminFilters");
     if (form)
       form.onsubmit = (event) => {

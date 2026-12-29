@@ -25,7 +25,7 @@ function loginBox(next) {
     ${
       d.seaEnabled
         ? `<hr><h3>Mit Konto anmelden</h3>
-      <p class="small">Mit einem für Probier mein Bier freigegebenen Konto erhältst du zusätzlich Zugriff auf alle Bewertungen und das Dashboard.</p>
+      <p class="small">Mit einem Konto kannst du zusätzlich die Bewertungen anderer lesen und das Dashboard nutzen. Hast du ein Bier selbst angefragt, siehst du die Bewertungen anderer erst wieder, wenn du selbst bewertet hast.</p>
       <div class="actions"><button class="btn secondary" data-sea>Mit Konto anmelden</button><button class="btn secondary" data-google-register>Mit Google registrieren</button></div>
       <p class="small">Du hast noch kein Konto? Melde dich zunächst per E-Mail an. Unter „Meine Daten“ kannst du deinen Zugang in ein Konto umwandeln.</p>`
         : '<p class="small">Die Anmeldung mit Konto ist momentan nicht verfügbar.</p>'
@@ -133,16 +133,17 @@ function profileHtml() {
     address = profile.address || {};
   const field = (key, label, max, autocomplete) =>
     `<label>${label}<input name="${key}" maxlength="${max}" autocomplete="${autocomplete}" value="${esc(address[key] || "")}"></label>`;
+  const privacyActions = `<section class="panel"><h3>Datenschutz und Sicherheit</h3><div class="actions"><button class="btn secondary" data-personal-export>Meine Daten exportieren</button><button class="btn secondary" data-manage-blocks>Blockierte Nutzer</button><button class="btn secondary" data-delete-account>App-Konto löschen</button></div></section>`;
   const email = `<label>E-Mail-Adresse<input readonly type="email" value="${esc(d.myEmail || "")}"></label>`;
   if (!d.sea) {
     return `<div class="panel">${email}</div>
-    ${d.seaEnabled ? `<div class="panel">${profile.linked ? '<p>Du hast bereits ein Konto. Melde dich damit an, um alle Funktionen zu nutzen.</p><button class="btn secondary" data-existing-account>Mit Konto anmelden</button>' : '<p>Mit einem Konto kannst du dich künftig mit Benutzername und Kennwort oder mit Google anmelden und weitere Funktionen nutzen. Deine Biere und Bewertungen bleiben erhalten.</p><button class="btn acid" data-convert-account>In Konto umwandeln</button>'}</div>` : ""}`;
+    ${d.seaEnabled ? `<div class="panel">${profile.linked ? '<p>Du hast bereits ein Konto. Melde dich damit an, um alle Funktionen zu nutzen.</p><button class="btn secondary" data-existing-account>Mit Konto anmelden</button>' : '<p>Mit einem Konto kannst du dich künftig mit Benutzername und Kennwort oder mit Google anmelden und weitere Funktionen nutzen. Deine Biere und Bewertungen bleiben erhalten.</p><button class="btn acid" data-convert-account>In Konto umwandeln</button>'}</div>` : ""}${privacyActions}`;
   }
   return `<div class="panel"><form id="profileForm">${email}
   <label>Anzeigename<input required name="name" maxlength="60" autocomplete="nickname" value="${esc(profile.name || "")}"></label>
   <fieldset><legend>Adresse</legend><p class="small">Deine Adresse wird nicht öffentlich angezeigt. Sie dient nur einer späteren Kontaktaufnahme und ist ausschließlich für dich sichtbar.</p>
   ${field("street", "Straße", 120, "address-line1")}${field("houseNumber", "Hausnummer", 30, "address-line2")}${field("postalCode", "PLZ", 30, "postal-code")}${field("city", "Ort", 120, "address-level2")}${field("country", "Land", 100, "country-name")}</fieldset>
-  <button class="btn acid" type="submit">Daten speichern</button></form></div>`;
+  <button class="btn acid" type="submit">Daten speichern</button></form></div>${privacyActions}`;
 }
 function mountProfile() {
   const form = document.querySelector("#profileForm");
@@ -191,4 +192,31 @@ async function googleRegister() {
   const result = await api("auth/google-register", { method: "POST" });
   if (target) sessionStorage.setItem(API_BASE.href, JSON.stringify(target));
   location.assign(result.url);
+}
+
+async function exportPersonalData() {
+  const value = await api("profile/export");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type:"application/json"}));
+  const link = document.createElement("a"); link.href=url; link.download="probier-mein-bier-meine-daten.json"; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function openAccountDelete() {
+  dialog.innerHTML = `<div class="dialog-inner"><h2>App-Konto löschen</h2><p>Deine Biere, Fotos, eigenen Bewertungen und persönlichen Daten werden gelöscht. Die Anfragen der Beteiligten bleiben ohne deine Kontaktdaten als Verlauf erhalten. Dein zentrales Konto bleibt bestehen. Für diesen Schritt ist eine Anmeldung in den letzten zehn Minuten erforderlich.</p><form id="deleteAccountForm"><label>Zur Bestätigung KONTO LÖSCHEN eingeben<input name="confirmation" required autocomplete="off"></label><div class="actions"><button class="btn" type="submit">Unwiderruflich löschen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+  if (!dialog.open) dialog.showModal();
+  const form=document.querySelector("#deleteAccountForm");
+  onSubmit(form,async()=>{
+    await api("profile",{method:"DELETE",body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+    dialog.close(); location.reload();
+  });
+}
+async function manageBlocks() {
+  const rows=await api("blocks");
+  dialog.innerHTML=`<div class="dialog-inner"><h2>Blockierte Nutzer</h2>${rows.length ? rows.map(r=>`<div class="request"><span>${esc(r.name)}</span><button class="btn secondary" data-unblock-user="${esc(r.id)}">Sperre aufheben</button></div>`).join("") : "<p>Keine blockierten Nutzer.</p>"}<button class="btn secondary" data-close>Schließen</button></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+function openReport(id) {
+  dialog.innerHTML=`<div class="dialog-inner"><h2>Bier melden</h2><form id="reportForm"><label>Grund der Meldung<textarea name="reason" maxlength="1000" required></textarea></label><p class="small">Bitte keine privaten Daten angeben. Die Administration prüft den Vorgang.</p><div class="actions"><button class="btn" type="submit">Meldung senden</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+  if (!dialog.open) dialog.showModal();
+  const form=document.querySelector("#reportForm");
+  onSubmit(form, async()=> { await api("reports",{method:"POST",body:JSON.stringify({targetType:"beer",targetId:id,reason:form.elements.reason.value})});dialog.close();flash("Meldung eingegangen."); });
 }
