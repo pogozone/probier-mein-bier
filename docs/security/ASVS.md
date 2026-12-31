@@ -291,3 +291,41 @@ Payload-Manipulation, Export, Kontolöschung und Pagination),
 `test/info-browser.js` (UI, HTML-Escaping, mobile Darstellung und Navigation).
 Keine neue Aussage zur vollständigen ASVS-Konformität; vorhandene offene
 Prüfpunkte bleiben bestehen.
+
+### Nachtrag – CI-Befunde vom 31.12.2026 (0.6.20, Prüfkandidat)
+
+Trivy meldete 12 OS-Befunde (11 HIGH, 1 CRITICAL) in Debian 12 und
+37 Befunde (36 HIGH, 1 CRITICAL) in den im Image enthaltenen npm-Werkzeugen.
+Die gelisteten App-Module selbst waren im Bericht ohne Befunde.
+Debian 13 (Node 22 trixie-slim) ist als neue Build- und Laufzeitbasis gewählt;
+das Laufzeitimage erhält aktuelle Debian-Paketupdates und enthält npm, Yarn
+und Corepack nicht mehr. Die UID, Upload-Pfade, Healthchecks und
+Node-Hauptversion bleiben unverändert. Der Image-Build lädt die nativen
+Module probeweise als unprivilegierter Nutzer. Trivy prüft weiterhin HIGH
+und CRITICAL ohne Ausnahmen, einschließlich ungefixter Befunde.
+Referenz für den bisherigen zlib-Befund CVE-2023-45853:
+https://security-tracker.debian.org/tracker/CVE-2023-45853
+
+Die erfolgreiche Readiness (zweimal HTTP 200) schließt einen dauerhaften
+Startfehler im vorgelegten ZAP-Lauf aus. Der Workflow startet direkt mit
+Node, wartet begrenzt auf Readiness, prüft die Prozess-ID und gibt bei
+Fehlern das Backend-Log aus. ZAP meldete 65 PASS, 0 FAIL, 3 WARN:
+CSP (10055), Cross-Origin-Isolation (90004) und Cachebarkeit (10049).
+Inline-CSS ist nicht erforderlich und wird jetzt wie Inline-JS blockiert;
+COEP require-corp sowie CORP/COOP same-origin werden gesetzt. Der aktuelle
+Login nutzt Top-Level-Weiterleitungen, keine Popups. Die no-store-Header
+auf API-, Fehler- und privaten Antworten bleiben unverändert. Nur
+ZAP-Regel 10049 wird entsprechend ihrem Informationscharakter als INFO
+klassifiziert (nicht IGNORE); alle anderen Regeln und Exitcodes bleiben
+unverändert. Kein globales Ignorieren von Warnungen.
+Referenzen: https://www.zaproxy.org/docs/alerts/10049-1/ und
+https://www.zaproxy.org/docs/alerts/90004-2/.
+
+Lokal: Typecheck, Build, 9 Unit-Tests, neuer HTTP-Header-Test bestanden;
+Workflow-YAML und Shell-Syntax geprüft; npm audit --omit=dev: 0 Befunde. Der Browser-Test wurde gestartet,
+konnte aber wegen fehlender Chromium-Binärdatei nicht laufen. MongoDB und
+Docker sind in der Arbeitsumgebung nicht verfügbar; vollständige
+Integrations-/E2E-Tests, Container-Build und beide Scanner müssen in CI
+erneut ausgeführt werden. Insbesondere die tatsächlichen SeaSpider- und
+Google-Anmeldeabläufe nach COEP/COOP prüfen. Kein Freigabenachweis für
+ASVS Level 2 und keine behauptete Beseitigung aller Image-Befunde.

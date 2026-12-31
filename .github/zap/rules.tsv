@@ -1,0 +1,2 @@
+# Content cacheability (10049) is informational; retain no-store for private and error responses.
+10049	INFO	(Content Cacheability)

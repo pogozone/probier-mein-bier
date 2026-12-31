@@ -12,11 +12,39 @@ async function browserPage(t) {
   return page;
 }
 
+test("Security-Header auf öffentlichen Seiten und no-store auf Fehlerantworten", async t => {
+  const {start} = await fixture(t, true);
+  const base = await start({}, "/demo/biere/");
+  for (const path of ["", "hilfe.html", "impressum.html", "datenschutz.html", "disclaimer.html", "styles.css"]) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    const csp = response.headers.get("content-security-policy");
+    assert.match(csp, /style-src 'self'(?:;|$)/);
+    assert.doesNotMatch(csp, /unsafe-inline/);
+    assert.equal(response.headers.get("cross-origin-embedder-policy"), "require-corp");
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.equal(response.headers.get("cross-origin-opener-policy"), "same-origin");
+  }
+  const missing = await fetch(base + "robots.txt");
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get("cache-control"), "no-store");
+  const unavailable = await fetch(base + "api/bootstrap");
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get("cache-control"), "no-store");
+});
+
 test("Hilfe und Rechtliches sind öffentlich, auch mit Unterpfad; Sprungmarken und mobile Darstellung", async t => {
   const {start} = await fixture(t, true);
   const base = await start({}, "/demo/biere/");
   const page = await browserPage(t);
-  await page.goto(base);
+  const cspErrors = [];
+  page.on("console", message => {
+    if (message.type() === "error" && /(content security policy|cross-origin-embedder-policy|blocked by response)/i.test(message.text())) cspErrors.push(message.text());
+  });
+  const response = await page.goto(base);
+  assert.equal(response.status(), 200);
+  assert.ok(await page.evaluate(() => !!document.querySelector("link[rel=stylesheet]").sheet));
+
   await page.getByRole("navigation", {name: "Hauptnavigation"}).getByRole("link", {name: "Was erwartet mich?"}).click();
   assert.equal(await page.locator("h1").innerText(), "Was erwartet mich?");
   const anchors = await page.locator(".info-toc a").evaluateAll(links => links.map(a => a.getAttribute("href")));
@@ -35,6 +63,7 @@ test("Hilfe und Rechtliches sind öffentlich, auch mit Unterpfad; Sprungmarken u
   }
   await page.getByRole("navigation", {name: "Hauptnavigation"}).getByRole("link", {name:"Biere entdecken"}).click();
   assert.equal(new URL(page.url()).href, base + "#market");
+  assert.deepEqual(cspErrors, []);
 });
 
 test("Direkte E-Mail-Kontoerstellung: erst PIN, dann SeaSpider-Konvertierung; bestehendes Konto erkannt", async t => {
