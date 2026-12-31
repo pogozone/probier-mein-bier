@@ -45,28 +45,52 @@ export const base = publicUrl(env, config.port);
 export const issuer = (env.SEASPIDER_ISSUER || '').trim(),
   clientId = env.SEASPIDER_CLIENT_ID || '',
   secret = env.SEASPIDER_CLIENT_SECRET || '';
-// SeaSpider runs its registration portal at /register relative to the issuer.
-function registrationUrl(): string | null {
-  if (!issuer || !clientId || !secret) return null;
+// Allow HTTP only for an explicitly local application and a local SeaSpider.
+function localIssuerHost(host: string) {
+  if (
+    ['localhost', '127.0.0.1', '[::1]', 'seaspider', 'platform-seaspider',
+      'host.docker.internal', 'gateway.docker.internal'].includes(host) ||
+    /\.(localhost|local|test)$/.test(host)
+  ) return true;
+  const octets = host.split('.').map(Number);
+  return /^\d+\.\d+\.\d+\.\d+$/.test(host) &&
+    octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
+    (octets[0] === 127 || octets[0] === 10 ||
+      (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+      (octets[0] === 192 && octets[1] === 168));
+}
+export function localOidcHttp(appBase: URL, url: URL) {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(appBase.hostname) &&
+    url.protocol === 'http:' && localIssuerHost(url.hostname);
+}
+export function seaIssuerUrl(value: string, appBase: URL): URL | null {
   try {
-    const url = new URL(issuer);
-    const testLoopback =
-      env.NODE_ENV === 'test' &&
-      url.protocol === 'http:' &&
-      url.hostname === '127.0.0.1';
+    const url = new URL(value);
     if (
-      (!testLoopback && url.protocol !== 'https:') ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      return null;
-    url.pathname = url.pathname.replace(/\/+$/, '') + '/register';
-    return url.href;
+      (url.protocol !== 'https:' && !localOidcHttp(appBase, url)) ||
+      url.username || url.password || url.search || url.hash
+    ) return null;
+    return url;
   } catch {
     return null;
   }
+}
+export function oidcEndpointAllowed(target: string, configured: URL) {
+  try {
+    const url = new URL(target);
+    return !url.username && !url.password &&
+      (url.protocol === 'https:' ||
+        (configured.protocol === 'http:' && url.protocol === 'http:' && url.origin === configured.origin));
+  } catch { return false; }
+}
+const parsedIssuer = seaIssuerUrl(issuer, base);
+export const seaLocalHttp = !!parsedIssuer && localOidcHttp(base, parsedIssuer);
+// SeaSpider runs its registration portal at /register relative to the issuer.
+function registrationUrl(): string | null {
+  if (!parsedIssuer || !clientId.trim() || !secret.trim()) return null;
+  const url = new URL(parsedIssuer);
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/register';
+  return url.href;
 }
 export const seaRegistrationUrl = registrationUrl();
 export const seaEnabled = !!seaRegistrationUrl;
@@ -80,7 +104,7 @@ if (!seaEnabled) {
     'seaspider_disabled: ' +
       (missing.length
         ? missing.join(', ')
-        : 'Issuer muss eine HTTPS-URL sein.'),
+        : 'Issuer-URL ungültig. HTTP ist nur für lokale App- und SeaSpider-Adressen zugelassen; extern ist HTTPS erforderlich.'),
   );
 }
 export const callback = new URL('api/auth/callback', base).href;

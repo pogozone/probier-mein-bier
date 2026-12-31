@@ -259,3 +259,14 @@ Umfang: 253 Anforderungen. **Keine ASVS-L2-Freigabe.** „Teilweise nachgewiesen
 | v5.0.0-17.2.4 | 2 | offen | — | Anwendbarkeit, Implementierung und Nachweis noch prüfen |
 | v5.0.0-17.3.1 | 2 | offen | — | Anwendbarkeit, Implementierung und Nachweis noch prüfen |
 | v5.0.0-17.3.2 | 2 | offen | — | Anwendbarkeit, Implementierung und Nachweis noch prüfen |
+
+### Nachweis 0.6.19 – Registrierung und Information
+
+Neue direkte E-Mail-Registrierung führt ausschließlich über die bestehende
+PIN-Verifizierung und Kontoumwandlung (keine neue Vertrauensgrenze).
+`test/info-browser.js` prüft falschen PIN, bestätigte E-Mail vor
+Kennwortformular, Kontoumwandlung mit unveränderter Nutzer-ID,
+bereits verknüpftes Konto sowie öffentliche Hilfe/Rechtstexte im Unterpfad.
+Dies ergänzt den vorhandenen Testumfang, hebt keinen offenen ASVS-Punkt
+ohne vollständige Verifikation auf. Rechtliche Freigabe und Betriebsfristen
+siehe `docs/RECHTLICHE-FREIGABE.md`.

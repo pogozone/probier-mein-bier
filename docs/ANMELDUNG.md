@@ -50,7 +50,7 @@ PROBIER_MEIN_BIER_SEASPIDER_CLIENT_SECRET='DAS_TATSÄCHLICHE_CLIENT_SECRET'
 
 Danach im Platform-Repo `./platform update probier-mein-bier` ausführen. Die bestehende SMTP-Konfiguration bleibt unverändert. Zugangsdaten gehören nicht ins App-Repository.
 
-Die Rücksprungadresse ergibt sich aus PUBLIC_URL plus api/auth/callback. Andere Instanzen müssen die jeweiligen Werte registrieren. Die App muss den Issuer mit seinem öffentlichen Namen und gültigem TLS-Zertifikat erreichen können.
+Die Rücksprungadresse ergibt sich aus PUBLIC_URL plus api/auth/callback. Andere Instanzen müssen die jeweiligen Werte registrieren. Die App muss den Issuer mit seinem konfigurierten Namen erreichen können. Öffentlich ist ein gültiges HTTPS-Zertifikat erforderlich. Lokal (PUBLIC_URL mit localhost, 127.0.0.1 oder [::1]) ist auch HTTP für lokale SeaSpider-Adressen zulässig, selbst wenn Platform NODE_ENV=production setzt. HTTP-Endpunkte müssen dabei zur Origin des konfigurierten Issuers gehören. Die exakte lokale Callback-URL (PUBLIC_URL + api/auth/callback) muss beim SeaSpider-Client registriert und die lokale Issuer-Adresse vom Browser und aus dem App-Container erreichbar sein. Keine zusätzliche Umgebungsvariable nötig.
 
 ### Anmeldung und Registrierung
 
@@ -90,7 +90,7 @@ Die Sitzung läuft nach 30 Tagen ab. Abmelden beendet die lokale Sitzung. Die ze
 
 In der Werkbank unter „Meine Daten“ kann ein per E-Mail angemeldeter Nutzer den Zugang mit „In Konto umwandeln“ in ein Konto mit Benutzername und Kennwort umwandeln. SeaSpider 0.2.5 muss vorher installiert sein; die bestehende Standard-Client-ID `probier-mein-bier`, das vorhandene Client-Secret und die registrierte Redirect-URI bleiben unverändert. Kein zusätzlicher Platform-Eintrag, keine neue Freigabe und keine Änderung der Domain oder des SMTP-Relays.
 
-Der App-Server übermittelt die bestätigte E-Mail und die Zugangsdaten ausschließlich an den konfigurierten HTTPS-Issuer. SeaSpider legt ein aktives, nicht administratives Konto mit genau einer App-Freigabe `user` an. Ein einmaliges, kurzlebiges Ticket wird über Pushed Authorization Requests (PAR) in den vorhandenen OIDC-Ablauf mit PKCE/State/Nonce eingebunden. Die App speichert das Kennwort nicht. Die bestehende App-ID und alle zugeordneten Daten bleiben erhalten. Die Anmeldung per E-Mail ist weiterhin als niedrige Berechtigungsstufe möglich. Vorhandene zentrale Konten werden nicht überschrieben; alternativ „Mit bestehendem Konto anmelden“ wählen.
+Der App-Server übermittelt die bestätigte E-Mail und die Zugangsdaten ausschließlich an den konfigurierten Issuer (extern HTTPS, lokal auch HTTP). SeaSpider legt ein aktives, nicht administratives Konto mit genau einer App-Freigabe `user` an. Ein einmaliges, kurzlebiges Ticket wird über Pushed Authorization Requests (PAR) in den vorhandenen OIDC-Ablauf mit PKCE/State/Nonce eingebunden. Die App speichert das Kennwort nicht. Die bestehende App-ID und alle zugeordneten Daten bleiben erhalten. Die Anmeldung per E-Mail ist weiterhin als niedrige Berechtigungsstufe möglich. Vorhandene zentrale Konten werden nicht überschrieben; alternativ „Mit bestehendem Konto anmelden“ wählen.
 
 15–128 Zeichen, lange Passphrasen, keine erzwungenen Zeichengruppen; Serverprüfung mit lokaler Schwachpasswortliste und scrypt-Hash für neue umgewandelte Konten. Keine externe Leak-Datenbank-Abfrage. Bestehende SeaSpider-Passwort-Hashes bleiben kompatibel.
 
@@ -113,3 +113,13 @@ Prüfung: 20 Unit-/Integrationstests (MongoDB 7, SMTP-Testserver, simulierte Goo
 ## Profilbearbeitung (ab 0.6.13)
 
 Bei Anmeldung per E-Mail-Code zeigt „Meine Daten“ nur die unveränderliche E-Mail-Adresse und (sofern verfügbar) die Kontoumwandlung bzw. Kontoanmeldung an. Anzeigename und Anschrift können ausschließlich in einer aktiven SeaSpider-Sitzung bearbeitet werden. Die Profil-API verweigert Mail-Sitzungen auch bei bereits verknüpften Konten den Schreibzugriff (HTTP 403) und liefert ihnen keine privaten Adressdaten. Bereits gespeicherte Profildaten bleiben erhalten.
+
+## Direkter Einstieg zur Registrierung (ab 0.6.19)
+
+„Anmelden“ bietet den E-Mail-Code-Zugang, „Mit SeaSpider anmelden (auch Google)“,
+„Mit E-Mail bei SeaSpider registrieren“ und „Mit Google registrieren“.
+Die direkte E-Mail-Registrierung verwendet die vorhandenen, serverseitig
+geschützten Endpunkte: PIN anfordern und verifizieren, erst danach
+Kontoumwandlung mit Benutzername und Kennwort. Bereits verknüpfte Konten
+werden auf die Anmeldung mit ihrem bestehenden Konto verwiesen. Es gibt
+keinen neuen Authentifizierungsendpunkt und keine Rechteausweitung.

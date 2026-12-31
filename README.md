@@ -1,4 +1,4 @@
-# Probier mein Bier · 0.6.17
+# Probier mein Bier · 0.6.19
 
 Biere entdecken, tauschen und strukturiert verkosten. Das Regal ist öffentlich. Für eine Anfrage reicht ein sechsstelliger E-Mail-Code. SeaSpider ergänzt Vergleich, Langzeitauswertung und Export.
 

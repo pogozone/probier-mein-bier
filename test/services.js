@@ -63,6 +63,7 @@ async function services(t, clientId = "pmb") {
     }
     if (
       url.pathname === "/api/account-conversion/google" ||
+      url.pathname === "/api/account-conversion" ||
       url.pathname === "/par"
     ) {
       assert.equal(
@@ -80,8 +81,17 @@ async function services(t, clientId = "pmb") {
         tickets.set(ticket, input);
         return json({ ticket });
       }
+      if (url.pathname === "/api/account-conversion") {
+        const input = JSON.parse(body);
+        assert.equal(input.email, person.email);
+        assert.match(input.username, /^[a-zA-Z0-9._-]{2,64}$/);
+        assert.ok(input.password.length >= 15);
+        const ticket = crypto.randomBytes(32).toString("base64url");
+        tickets.set(ticket, { state: input.state, challenge: input.challenge });
+        return json({ ticket });
+      }
       const p = new URLSearchParams(body);
-      const ticket = p.get("login_hint").slice("pmb-google:".length);
+      const ticket = p.get("login_hint").replace(/^pmb-(google|convert):/, "");
       assert.deepEqual(tickets.get(ticket), {
         state: p.get("state"),
         challenge: p.get("code_challenge"),

@@ -6,7 +6,7 @@ const { services, browser } = require("./services");
 test("Google: Kontoumwandlung, E-Mail-Wechsel, alte Sitzungen, Besitz und zweisprachige Willkommensmail", async (t) => {
   const s = await services(t, "probier-mein-bier");
   const { start, db } = await fixture(t);
-  const base = await start(s.env);
+  const base = await start({ ...s.env, NODE_ENV: "production" });
   const owner = browser(base, s),
     oldSession = browser(base, s),
     oldPin = browser(base, s);
@@ -54,7 +54,7 @@ test("Google: Kontoumwandlung, E-Mail-Wechsel, alte Sitzungen, Besitz und zweisp
 test("Google: direkte Registrierung, E-Mail-Konflikt und unzulässige Claims", async (t) => {
   const s = await services(t, "probier-mein-bier");
   const { start, db } = await fixture(t);
-  const base = await start(s.env);
+  const base = await start({ ...s.env, NODE_ENV: "production" });
   const client = browser(base, s);
   Object.assign(s.person, {
     email: "new@example.org",

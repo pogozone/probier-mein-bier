@@ -1,7 +1,7 @@
 process.env.NODE_ENV = 'test';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { settings, publicUrl } = require('../dist/config');
+const { settings, publicUrl, seaIssuerUrl, localOidcHttp, oidcEndpointAllowed } = require('../dist/config');
 const { sensory, limits } = require('../dist/sensory');
 test('Konfiguration', () => {
   assert.equal(settings({}).port, 3411);
@@ -21,6 +21,24 @@ test('Platform: lokales HTTP mit NODE_ENV=production, externe URL nur HTTPS', ()
   assert.equal(publicUrl({ ...env, PUBLIC_URL: 'https://example.org/probier-mein-bier/' }, 3411).href, 'https://example.org/probier-mein-bier/');
   for (const url of [undefined, '', 'http://example.org/', 'http://localhost.example.org/', 'http://192.168.1.1/', 'https://user:pass@example.org/', 'https://example.org/?token=x'])
     assert.throws(() => publicUrl({ ...env, PUBLIC_URL: url }, 3411));
+});
+test('Lokale SeaSpider-HTTP-URL auch im Platform-Produktionsmodus, öffentliche nur HTTPS', () => {
+  const local = new URL('http://127.0.0.1:3411/');
+  const external = new URL('https://www.example.org/probier-mein-bier/');
+  for (const host of ['localhost', '127.0.0.1', '[::1]', 'host.docker.internal', 'seaspider', 'platform-seaspider', '172.21.0.1', '192.168.1.1']) {
+    const url = 'http://' + host + ':3410/seaspider';
+    assert.ok(seaIssuerUrl(url, local));
+    assert.ok(localOidcHttp(local, new URL(url)));
+    assert.equal(seaIssuerUrl(url, external), null);
+  }
+  for (const url of ['http://example.org/', 'http://localhost.example.org/', 'http://localhost:3410/?token=x', 'http://user:pass@localhost:3410/'])
+    assert.equal(seaIssuerUrl(url, local), null);
+  assert.ok(seaIssuerUrl('https://example.org/seaspider', local));
+  assert.ok(seaIssuerUrl('https://example.org/seaspider', external));
+  const configured = new URL('http://127.0.0.1:3410/seaspider');
+  assert.equal(oidcEndpointAllowed('http://127.0.0.1:3410/seaspider/token', configured), true);
+  assert.equal(oidcEndpointAllowed('http://127.0.0.1:3412/token', configured), false);
+  assert.equal(oidcEndpointAllowed('http://example.org/token', configured), false);
 });
 test('Leere und einzelne Verkostung', () => {
   assert.equal(sensory([], 'u1'), null);

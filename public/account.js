@@ -7,29 +7,32 @@ function accountBar() {
  <button class="btn secondary" data-logout>Abmelden</button>`
     : '<button class="btn" data-login>Anmelden</button>';
 }
-function loginBox(next) {
+function loginBox(next, registration = false) {
   const d = state.data;
   const emailForm = `
     <form id="login">
       <label>E-Mail-Adresse
         <input type="email" name="email" required autocomplete="email" aria-describedby="login-email-help">
       </label>
-      <p class="small" id="login-email-help">Gib deine E-Mail-Adresse ein. Wir schicken dir einen sechsstelligen Anmeldecode. Gib ihn anschließend hier ein. Du brauchst kein Passwort.</p>
+      <p class="small" id="login-email-help">${registration ? "Bestätige zunächst deine E-Mail-Adresse mit einem sechsstelligen Code. Danach legst du Benutzername und Kennwort für dein SeaSpider-Konto fest." : "Gib deine E-Mail-Adresse ein. Wir schicken dir einen sechsstelligen Anmeldecode. Gib ihn anschließend hier ein. Du brauchst kein Passwort."}</p>
       <button class="btn" type="submit">Anmeldecode per E-Mail senden</button>
     </form>`;
   const unavailable = d.seaEnabled
     ? "Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Du kannst dich mit deinem Konto anmelden."
     : "Die Anmeldung per E-Mail ist derzeit nicht verfügbar. Bitte versuche es später erneut.";
-  dialog.innerHTML = `<div class="dialog-inner"><h2>Anmelden</h2>
+  dialog.innerHTML = `<div class="dialog-inner"><h2>${registration ? "SeaSpider-Konto per E-Mail erstellen" : "Anmelden oder registrieren"}</h2>
     ${d.mailEnabled ? emailForm : `<p>${unavailable}</p>`}
     ${
-      d.seaEnabled
+      !registration && d.seaEnabled
         ? `<hr><h3>Mit Konto anmelden</h3>
       <p class="small">Mit einem Konto kannst du zusätzlich die Bewertungen anderer lesen und das Dashboard nutzen. Hast du ein Bier selbst angefragt, siehst du die Bewertungen anderer erst wieder, wenn du selbst bewertet hast.</p>
-      <div class="actions"><button class="btn secondary" data-sea>Mit Konto anmelden</button><button class="btn secondary" data-google-register>Mit Google registrieren</button></div>
-      <p class="small">Du hast noch kein Konto? Melde dich zunächst per E-Mail an. Unter „Meine Daten“ kannst du deinen Zugang in ein Konto umwandeln.</p>`
-        : '<p class="small">Die Anmeldung mit Konto ist momentan nicht verfügbar.</p>'
+      <div class="actions"><button class="btn secondary" data-sea>Mit SeaSpider anmelden (auch Google)</button></div>
+      <h3>Noch kein Konto?</h3>
+      <p class="small">SeaSpider ist der zentrale Anmeldedienst von Probier mein Bier. Er ist kein externer Social-Login-Anbieter. Ein Konto kannst du mit eigener E-Mail-Adresse oder über Google erstellen.</p>
+      <div class="actions">${d.mailEnabled ? '<button class="btn secondary" data-email-register>Mit E-Mail bei SeaSpider registrieren</button>' : '<p class="small">Die Kontoerstellung per E-Mail ist derzeit nicht verfügbar.</p>'}<button class="btn secondary" data-google-register>Mit Google registrieren</button></div>`
+        : registration ? '<p class="small">Du kannst jederzeit abbrechen und mit deinem bestätigten E-Mail-Zugang weitermachen.</p><button class="btn secondary" data-login-back>Zurück zur Anmeldung</button>' : '<p class="small">Die Anmeldung mit Konto ist momentan nicht verfügbar.</p>'
     }
+    <p class="small"><a href="./hilfe.html#registrierung">Anmeldearten erklärt</a> · <a href="./datenschutz.html">Datenschutz</a></p>
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div></div>`;
   dialog.showModal();
   const form = document.querySelector("#login");
@@ -47,7 +50,7 @@ function loginBox(next) {
         <button class="btn" type="submit">Mit Code anmelden</button>
         <button type="button" class="btn secondary" id="again">E-Mail-Adresse ändern oder neuen Code senden</button>`;
       form.elements.pin.focus();
-      form.querySelector("#again").onclick = () => loginBox(next);
+      form.querySelector("#again").onclick = () => loginBox(next, registration);
     } else {
       await api("auth/verify", {
         method: "POST",
@@ -55,6 +58,19 @@ function loginBox(next) {
       });
       dialog.close();
       await load();
+      if (registration) {
+        if (!state.currentUserId) throw Error("Die E-Mail-Anmeldung konnte nicht bestätigt werden.");
+        if (!state.data.seaEnabled) {
+          flash("Dein E-Mail-Zugang ist aktiv. Die Kontoerstellung ist derzeit nicht verfügbar.");
+          return;
+        }
+        if (state.data.myProfile?.linked || state.data.sea) {
+          dialog.innerHTML = '<div class="dialog-inner"><h2>Du hast bereits ein Konto</h2><p>Deine E-Mail-Adresse ist mit einem SeaSpider-Konto verbunden. Melde dich mit diesem an. Deine Biere und Bewertungen bleiben erhalten.</p><div class="actions"><button class="btn" data-existing-account>Mit bestehendem Konto anmelden</button><button class="btn secondary" data-close>Schließen</button></div></div>';
+          dialog.showModal();
+          return;
+        }
+        return openConversion(true);
+      }
       next?.();
     }
   });
@@ -157,8 +173,8 @@ function mountProfile() {
     flash("Deine Daten wurden gespeichert.");
   });
 }
-function openConversion() {
-  dialog.innerHTML = `<div class="dialog-inner"><h2>In Konto umwandeln</h2><p>Deine bisherigen Daten bleiben erhalten. Bei Registrierung mit Google wird die dort hinterlegte E-Mail-Adresse übernommen; eine abweichende bisherige E-Mail-Adresse wird ersetzt.</p><form id="conversionForm">
+function openConversion(registration = false) {
+  dialog.innerHTML = `<div class="dialog-inner"><h2>${registration ? "SeaSpider-Konto erstellen" : "In Konto umwandeln"}</h2>${registration ? "<p>Deine E-Mail-Adresse ist bestätigt. Wähle jetzt deinen Benutzernamen und dein Kennwort.</p>" : ""}<p>Deine bisherigen Daten bleiben erhalten. Bei Registrierung mit Google wird die dort hinterlegte E-Mail-Adresse übernommen; eine abweichende bisherige E-Mail-Adresse wird ersetzt.</p><form id="conversionForm">
   <label>Benutzername<input required name="username" minlength="2" maxlength="64" autocomplete="username"></label>
   <label>Kennwort<input type="password" required name="password" minlength="15" maxlength="128" autocomplete="new-password"></label>
   <p class="small">Mindestens 15 Zeichen. Verwende eine lange, einzigartige Passphrase oder ein generiertes Kennwort. Leerzeichen sind erlaubt.</p>

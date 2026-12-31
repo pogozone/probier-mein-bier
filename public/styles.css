@@ -1083,3 +1083,33 @@ form [role=alert] {color:var(--danger);padding:10px;font-weight:bold}
 .footer-links {display:flex;flex-wrap:wrap;gap:12px;}
 .help-page {max-width:780px;margin:32px auto;padding:24px;}
 @media print {body:has(dialog[open]) > :not(dialog) {display:none!important;} dialog[open] {position:static!important;width:100%!important;max-width:none!important;max-height:none!important;margin:0!important;overflow:visible!important;border:0!important;box-shadow:none!important;} dialog[open] .actions {display:none!important;} dialog[open] .review {break-inside:avoid;} dialog::backdrop {display:none;} }
+
+/* Information and legal pages use the same typographic and colour system. */
+a.nav-link, a.btn { text-decoration: none; }
+.info-page { max-width: 920px; padding: 28px clamp(16px, 4vw, 40px); overflow-wrap: anywhere; }
+.info-page h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); margin: 0 0 16px; }
+.info-intro { font-size: 1.13rem; line-height: 1.65; }
+.info-toc { display: block; padding: 20px 24px; border: 1px solid var(--gold); border-radius: 12px; margin: 28px 0; background: rgba(255,255,255,.55); }
+.info-toc h2 { margin: 0 0 10px; }
+.info-toc ol { margin: 0; padding-left: 1.5rem; columns: 2; column-gap: 30px; }
+.info-toc li { break-inside: avoid; padding-block: 4px; }
+.info-page section { margin: 32px 0; padding-top: 12px; border-top: 1px solid rgba(120,94,58,.28); scroll-margin-top: 145px; }
+.info-toc { scroll-margin-top: 145px; }
+.info-page h2 { margin: 0 0 14px; }
+.info-page h3 { margin-top: 22px; }
+.info-page p, .info-page li, .info-page dd { line-height: 1.65; }
+.info-page li + li { margin-top: 5px; }
+.info-page .back-to-top { font-size: .85rem; margin-top: 15px; }
+.info-table-wrap { overflow-x: auto; margin: 1rem 0; }
+.info-table { width: 100%; border-collapse: collapse; text-align: left; }
+.info-table th, .info-table td { border: 1px solid rgba(120,94,58,.35); padding: 11px 12px; vertical-align: top; min-width: 115px; line-height: 1.5; }
+.info-table thead th { background: #153f35; color: #fff9ed; }
+.info-table tbody th { background: rgba(200,154,69,.13); }
+.info-definitions dt { font-weight: 750; margin-top: 1rem; }
+.info-definitions dd { margin: .25rem 0 0; }
+.legal-draft { border: 2px solid #a34a24; border-radius: 8px; padding: 14px 18px; background: #fff6db; color: #532b14; margin: 18px 0; }
+.footer-links a[aria-current="page"] { font-weight: 700; }
+@media (max-width: 640px) {
+  .info-toc ol { columns: 1; }
+  .info-page section, .info-toc { scroll-margin-top: 190px; }
+}

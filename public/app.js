@@ -792,6 +792,11 @@ document.addEventListener("click", async (event) => {
       state.next = null;
       return loginBox();
     }
+    if ("emailRegister" in d) return loginBox(null, true);
+    if ("loginBack" in d) return loginBox(() => {
+      if (state.next?.request) openRequest(state.next.request);
+      else if (state.next?.view) setView(state.next.view);
+    });
     if ("googleRegister" in d) return await googleRegister();
     if ("convertAccount" in d) return openConversion();
     if ("existingAccount" in d)

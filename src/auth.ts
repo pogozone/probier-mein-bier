@@ -8,6 +8,8 @@ import {
   clientId,
   secret,
   seaEnabled,
+  seaLocalHttp,
+  oidcEndpointAllowed,
   callback,
   mail,
 } from "./config";
@@ -260,15 +262,20 @@ function logSeaFailure(phase: string, error: unknown) {
 }
 async function provider() {
   const oidc = await import("openid-client");
-  const options =
-    process.env.NODE_ENV === "test" && issuer.startsWith("http://127.0.0.1:")
-      ? {
-          execute: [
-            oidc.allowInsecureRequests,
-            oidc.enableNonRepudiationChecks,
-          ],
-        }
-      : { execute: [oidc.enableNonRepudiationChecks] };
+  const issuerUrl = new URL(issuer);
+  const options: import("openid-client", { with: { "resolution-mode": "import" } }).DiscoveryRequestOptions = {
+    execute: seaLocalHttp
+      ? [oidc.allowInsecureRequests, oidc.enableNonRepudiationChecks]
+      : [oidc.enableNonRepudiationChecks],
+  };
+  if (seaLocalHttp) {
+    // Limit unencrypted requests to the configured local issuer origin.
+    options[oidc.customFetch] = (url, init) => {
+      if (!oidcEndpointAllowed(url, issuerUrl))
+        throw new Error("Unzulässiger OIDC-Endpunkt");
+      return fetch(url, { ...init, redirect: "manual" } as RequestInit);
+    };
+  }
   const cfg = await oidc.discovery(
     new URL(issuer),
     clientId,
@@ -276,6 +283,13 @@ async function provider() {
     oidc.ClientSecretBasic(secret),
     options,
   );
+  if (seaLocalHttp) {
+    for (const [key, value] of Object.entries(cfg.serverMetadata())) {
+      if ((key.endsWith("_endpoint") || key === "jwks_uri") &&
+          typeof value === "string" && !oidcEndpointAllowed(value, issuerUrl))
+        throw new Error("Unzulässiger OIDC-Endpunkt");
+    }
+  }
   return { oidc, cfg };
 }
 export async function auth(

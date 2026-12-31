@@ -5,8 +5,8 @@ const { fixture } = require("./harness");
 test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten", async (t) => {
   const { start, db } = await fixture(t);
   const s = await require("./services").services(t);
-  const a = await start(s.env),
-    b = await start(s.env, "/demo/biere/");
+  const a = await start({ ...s.env, NODE_ENV: "production" }),
+    b = await start({ ...s.env, NODE_ENV: "production" }, "/demo/biere/");
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
