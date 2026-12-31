@@ -10,6 +10,7 @@ import { beers, requests, reviews, users } from "./database";
 import { catalog } from "./catalog";
 import { withBeerLock, deleteBeer } from "./beer-lifecycle";
 import { adminRoute } from "./admin";
+import { ideasRoute } from "./ideas";
 import { readImage } from "./uploads";
 import {
   changeFulfillment,
@@ -44,6 +45,7 @@ export async function route(
   if (who.id) await throttle("api:user:" + who.id, 180, 60);
   if (req.method !== "GET" && who.id && !url.pathname.startsWith("/api/auth/")) await throttle("write:" + who.id, 45, 600);
   if (url.pathname.startsWith("/api/auth/")) return auth(req, res, url, who);
+  if (url.pathname === "/api/ideas" || url.pathname.startsWith("/api/ideas/")) return ideasRoute(req, res, url, who);
   if (url.pathname.startsWith("/api/admin/reports")) return adminReports(req, res, url, who);
   if (url.pathname.startsWith("/api/blocks") || url.pathname === "/api/reports") return moderationRoute(req,res,url,who);
   if (url.pathname.startsWith("/api/admin/"))

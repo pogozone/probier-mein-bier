@@ -37,9 +37,10 @@
 
     <nav aria-label="Hauptnavigation">
       <a class="nav-link" href="./hilfe.html">Was erwartet mich?</a>
-      <button class="nav-link active" data-view="market">Biere entdecken</button>
-      <button class="nav-link" data-view="mine">Meine Werkbank</button>
-      <button class="nav-link nav-link-primary" data-view="new">Bier einstellen</button>
+      <a class="nav-link active" href="./#market" data-view="market" aria-current="page">Biere entdecken</a>
+      <a class="nav-link" href="./#werkbank" data-view="mine">Meine Werkbank</a>
+      <a class="nav-link" href="./#ideen" data-view="ideas">Ideen- und Wunschliste</a>
+      <a class="nav-link nav-link-primary" href="./#bier-einstellen" data-view="new">Bier einstellen</a>
     </nav>
   </header>
   <div id="account"></div>
@@ -96,6 +97,7 @@
   <script src="./sensory.js" defer></script>
   <script src="./account.js" defer></script>
   <script src="./admin.js" defer></script>
+  <script src="./ideas.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

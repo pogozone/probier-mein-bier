@@ -1,4 +1,4 @@
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 import { config, root } from "./config";
 import { Review } from "./sensory";
 import { readFileSync } from "node:fs";
@@ -91,6 +91,15 @@ export interface Inquiry {
   active?: boolean;
   createdAt: string;
 }
+export interface Idea {
+  _id: ObjectId;
+  ownerId: string;
+  category: "idea" | "wish";
+  title: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
 export const client = new MongoClient(config.uri, {
   serverSelectionTimeoutMS: 2200,
   connectTimeoutMS: 2200,
@@ -103,6 +112,7 @@ export const users = db.collection<User>("users"),
   beers = db.collection<Beer>("beers"),
   requests = db.collection<Inquiry>("requests"),
   reviews = db.collection<Review>("reviews");
+export const ideas = db.collection<Idea>("ideas");
 export const audit = db.collection<{
   id: string;
   actorId: string;
@@ -138,6 +148,7 @@ export async function initialize() {
   for (const name of ["users", "beers", "requests", "reviews"])
     await db.collection(name).createIndex({ id: 1 }, { unique: true });
   await Promise.all([
+    ideas.createIndex({ ownerId: 1, _id: -1 }),
     db.collection("blocks").createIndex({ownerId:1,blockedId:1},{unique:true}),
     db.collection("blocks").createIndex({blockedId:1}),
     db.collection("reports").createIndex({id:1},{unique:true}),

@@ -64,3 +64,22 @@ Der Bootstrap-Vertrag hat sich geändert. Externe Clients müssen marketIds zur 
 - POST /api/reports: targetType ("beer"/"user"), targetId, reason. GET/PATCH /api/admin/reports[/{id}]: offene Meldungen, Abschluss mit Begründung.
 - API-Fehler enthalten error; 429 kann Retry-After liefern. Alle Schreibzugriffe benötigen X-PMB: 1 und JSON bei nichtleerem Body.
 - TRUSTED_PROXY_IPS und REQUEST_CONTACT_RETENTION_DAYS: siehe [Sicherheit und Betrieb](security/BETRIEB.md).
+
+## Ideen- und Wunschliste (0.6.20)
+
+Die neue Collection `ideas` wird beim Start mitsamt dem Index
+`{ownerId: 1, _id: -1}` automatisch eingerichtet. Keine Migration und keine
+neue Umgebungsvariable notwendig.
+
+| Route | Funktion / Berechtigung |
+|---|---|
+| `GET /api/ideas?after=<ObjectId>` | 25 Einträge pro Seite, Eigentümerfilter; bei bestehender SeaSpider-Admin-Sitzung alle Einträge mit Anzeigename und E-Mail |
+| `POST /api/ideas` | Eigener Eintrag; Kategorie idea/wish, Titel bis 120, Beschreibung bis 3000 Zeichen, maximal 12 neue Einträge pro Stunde |
+| `PATCH /api/ideas/:id` | Eigene Einträge bearbeiten; Admin darf fremde Einträge nicht ändern |
+| `DELETE /api/ideas/:id` | Eigene Einträge löschen; Admin darf fremde Einträge nicht löschen |
+
+Datenschutz: Texte bleiben privat (Eigentümer und Administratoren), keine
+Veröffentlichung im Bierregal, kein Versand per E-Mail. Der Datenexport erfasst
+eigene Einträge. Die Kontolöschung entfernt sie. Die Datenschutzerklärung
+enthält den zusätzlichen Verarbeitungsvorgang weiterhin als Teil des
+noch zu bestätigenden Rechtsentwurfs.

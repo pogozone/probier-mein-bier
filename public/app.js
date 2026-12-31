@@ -1,6 +1,8 @@
+const viewHashes = { market: "market", mine: "werkbank", ideas: "ideen", new: "bier-einstellen" };
+const hashView = () => Object.keys(viewHashes).find(key => "#" + viewHashes[key] === location.hash);
 const state = {
   data: null,
-  view: "market",
+  view: hashView() || "market",
   workbenchTab: "beers",
   currentUserId: "",
   requestFilters: { incoming: "all", requests: "all" },
@@ -58,7 +60,7 @@ async function load(page = state.data?.page || 1) {
   state.data = await api("/api/bootstrap?" + new URLSearchParams({ page, search: state.search, available: state.availableOnly ? "1" : "0", workPage: state.workPage }));
   state.currentUserId = state.data.currentUserId;
   accountBar();
-  if (!state.currentUserId && state.view !== "market") state.view = "market";
+  if (!state.currentUserId && !["market", "ideas"].includes(state.view)) state.view = "market";
   render();
 }
 
@@ -94,14 +96,27 @@ function flash(message) {
 
 function setView(view) {
   state.view = view;
-  document.querySelectorAll(".nav-link").forEach((button) => {
-    button.classList.toggle("active", button.dataset.view === view);
-  });
+  if (viewHashes[view]) {
+    const url = new URL(location.href);
+    url.hash = viewHashes[view];
+    history.replaceState(null, "", url);
+  }
   render();
-  window.scrollTo({
+  if (view === "ideas") app.scrollIntoView({ block: "start", behavior: "smooth" });
+  else window.scrollTo({
     top: document.querySelector(".hero").offsetHeight,
     behavior: "smooth",
   });
+}
+
+function reloadAfterSignout() {
+  // Avoid reopening a protected-view login dialog immediately after deliberate logout.
+  if (["mine", "new"].includes(hashView())) {
+    const url = new URL(location.href);
+    url.hash = "";
+    history.replaceState(null, "", url);
+  }
+  location.reload();
 }
 
 function exchangeLabel(type) {
@@ -777,13 +792,24 @@ function openReview(requestId, edit) {
 
 function render() {
   if (!state.data) return;
+  document.querySelectorAll(".nav-link[data-view]").forEach(link => {
+    const active = link.dataset.view === state.view;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  if (state.view === "ideas") void renderIdeas(true);
   if (state.view === "market") renderMarket();
   if (state.view === "mine") renderMine();
   if (state.view === "new") renderNew();
 }
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("button");
+  const target = event.target.closest("button, a[data-view]");
+  if (target?.tagName === "A") {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+  }
   if (!target) return;
 
   try {
@@ -792,6 +818,11 @@ document.addEventListener("click", async (event) => {
       state.next = null;
       return loginBox();
     }
+    if ("ideaLogin" in d) {
+      state.next = { view: "ideas" };
+      return loginBox(() => setView("ideas"));
+    }
+    if ("ideaRetry" in d) return await renderIdeas();
     if ("emailRegister" in d) return loginBox(null, true);
     if ("loginBack" in d) return loginBox(() => {
       if (state.next?.request) openRequest(state.next.request);
@@ -805,7 +836,7 @@ document.addEventListener("click", async (event) => {
       return await seaLogin(state.currentUserId ? null : state.next);
     if ("logout" in d) {
       await api("auth/logout", { method: "POST" });
-      location.reload();
+      reloadAfterSignout();
       return;
     }
     if ("dashboard" in d) return await showDashboard();
@@ -971,13 +1002,27 @@ dialog.addEventListener("click", (event) => {
   if (event.target === dialog) dialog.close();
 });
 
+function openHashView() {
+  const view = hashView();
+  if (!view || !state.data) return;
+  if (!state.currentUserId && ["mine", "new"].includes(view)) {
+    state.next = { view };
+    return loginBox(() => setView(view));
+  }
+  if (state.view !== view) setView(view);
+  else if (view === "ideas") app.scrollIntoView({block:"start"});
+}
+window.addEventListener("hashchange", openHashView);
 const dialogObserver = new MutationObserver(() => {
   const title = dialog.querySelector("h2, h3");
   if (title) { title.id = "dialog-title"; dialog.setAttribute("aria-labelledby","dialog-title"); }
 });
 dialogObserver.observe(dialog, {childList:true, subtree:false});
 load()
-  .then(resumeLogin)
+  .then(() => {
+    if (new URL(location.href).searchParams.has("auth")) resumeLogin();
+    else openHashView();
+  })
   .catch((error) => {
     app.innerHTML = `<div class="empty"><b>App konnte nicht geladen werden.</b><br>${esc(error.message)}</div>`;
   });

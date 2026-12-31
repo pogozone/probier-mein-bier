@@ -1,4 +1,4 @@
-import { beers, db, requests, reviews, users, Inquiry } from './database';
+import { beers, db, requests, reviews, ideas, users, Inquiry } from './database';
 import { HttpError } from './http';
 import { withBeerLock, deleteBeer } from './beer-lifecycle';
 import { randomUUID } from 'node:crypto';
@@ -38,13 +38,14 @@ export async function recoverContactPurges() {
 export async function personalExport(id: string) {
   const profile = await users.findOne({ id }, { projection: { _id: 0, id: 1, name: 1, email: 1, address: 1, createdAt: 1, lastActivityAt: 1 } });
   if (!profile) throw new HttpError(404, 'Konto nicht gefunden.');
-  const [ownBeers, ownReviews, ownRequests] = await Promise.all([
+  const [ownBeers, ownReviews, ownRequests, ownIdeas] = await Promise.all([
     beers.find({ ownerId: id }, { projection: { _id: 0, stockOps: 0 } }).maxTimeMS(3000).limit(10001).toArray(),
     reviews.find({ reviewerId: id }, { projection: { _id: 0 } }).maxTimeMS(3000).limit(10001).toArray(),
     requests.find({ requesterId: id }, { projection: { _id: 0, pickupReply: 0, declineMessage: 0, stockOperation: 0, reminderClaimUntil: 0 } }).maxTimeMS(3000).limit(10001).toArray(),
+    ideas.find({ ownerId: id }).maxTimeMS(3000).limit(10001).toArray(),
   ]);
-  if ([ownBeers, ownReviews, ownRequests].some(rows => rows.length > 10000)) throw new HttpError(409, 'Der Export ist zu groß. Bitte fordere ihn über den Betreiber an.');
-  return { exportedAt: new Date().toISOString(), profile, beers: ownBeers, reviews: ownReviews, requests: ownRequests };
+  if ([ownBeers, ownReviews, ownRequests, ownIdeas].some(rows => rows.length > 10000)) throw new HttpError(409, 'Der Export ist zu groß. Bitte fordere ihn über den Betreiber an.');
+  return { exportedAt: new Date().toISOString(), profile, beers: ownBeers, reviews: ownReviews, requests: ownRequests, ideas: ownIdeas.map(({ _id, ownerId, ...entry }) => ({ id: _id.toHexString(), ...entry })) };
 }
 export async function requestAccountDeletion(id: string) {
   // Mark before work; a failed step cannot leave an active partially deleted account.
@@ -64,6 +65,7 @@ async function finishAccountDeletion(id: string) {
   for await (const beer of beers.find({ ownerId: id })) await withBeerLock(beer.id, () => deleteBeer(beer.id, id));
   // Remove authored reviews, but preserve counterparty business history without the former account's identifiers.
   await reviews.deleteMany({ reviewerId: id });
+  await ideas.deleteMany({ ownerId: id });
   for await (const q of requests.find({ $or: [{ requesterId: id }, { ownerId: id }] })) {
     const set: Record<string, unknown> = { contactPurgedAt: new Date().toISOString(), active: false, archivedAt: q.archivedAt || new Date().toISOString() };
     if (q.requesterId === id) set.requesterId = 'deleted_' + randomUUID();

@@ -270,3 +270,24 @@ bereits verknüpftes Konto sowie öffentliche Hilfe/Rechtstexte im Unterpfad.
 Dies ergänzt den vorhandenen Testumfang, hebt keinen offenen ASVS-Punkt
 ohne vollständige Verifikation auf. Rechtliche Freigabe und Betriebsfristen
 siehe `docs/RECHTLICHE-FREIGABE.md`.
+
+### Nachweis 0.6.20 – Ideen- und Wunschliste
+
+Vertrauensgrenze: angemeldeter Browser → bestehende API (CSRF-/Origin-Prüfung,
+Rate-Limits, authentifizierter Actor) → MongoDB. Personenbezogene Autorenangaben
+werden ausschließlich für den Admin-Listenzugriff ermittelt; für normale Nutzer
+werden alle Abfragen durch den serverseitigen Eigentümerfilter beschränkt.
+Eintrags-ID wird als ObjectId typisiert, API-Payload auf erlaubte Felder und
+Größe geprüft, Text im Browser HTML-escaped. Der Admin darf fremde Einträge
+nicht schreiben. Cursorbasierte, indexgestützte Pagination begrenzt die
+Antworten und vermeidet unbeschränkte Skip-Abfragen. Konto-Export/-Löschung
+integrieren die Collection. Die Anlage prüft den noch aktiven Eigentümer vor
+und nach dem Schreiben; bei Prozessabbruch genau während einer gleichzeitigen
+Kontolöschung ist eine manuelle Orphan-Prüfung im Betrieb weiterhin sinnvoll.
+Admin-Antworten blenden Einträge gelöschter oder gerade zu löschender Konten aus.
+
+Nachweis: `test/ideas.js` (Gast, E-Mail, SeaSpider, Admin, Objektberechtigungen,
+Payload-Manipulation, Export, Kontolöschung und Pagination),
+`test/info-browser.js` (UI, HTML-Escaping, mobile Darstellung und Navigation).
+Keine neue Aussage zur vollständigen ASVS-Konformität; vorhandene offene
+Prüfpunkte bleiben bestehen.

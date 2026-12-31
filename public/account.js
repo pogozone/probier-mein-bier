@@ -113,6 +113,9 @@ function resumeLogin() {
 }
 async function showDashboard() {
   const d = await api("dashboard");
+  if (hashView()) {
+    const url = new URL(location.href); url.hash = ""; history.replaceState(null, "", url);
+  }
   state.view = "dashboard";
   app.innerHTML = `<div class="view-head"><div><div class="kicker">SeaSpider · Meine Verkostungen</div><h2>Dashboard</h2></div><button class="btn" id="export">JSON exportieren</button></div>
  <div class="panel"><h3>${d.batches.length} Sude · ${d.received.length} erhaltene Bewertungen</h3><p>Entwicklung nach Brautag. Bei fehlendem Braudatum zählt das Einstelldatum.</p>
@@ -217,12 +220,12 @@ async function exportPersonalData() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function openAccountDelete() {
-  dialog.innerHTML = `<div class="dialog-inner"><h2>App-Konto löschen</h2><p>Deine Biere, Fotos, eigenen Bewertungen und persönlichen Daten werden gelöscht. Die Anfragen der Beteiligten bleiben ohne deine Kontaktdaten als Verlauf erhalten. Dein zentrales Konto bleibt bestehen. Für diesen Schritt ist eine Anmeldung in den letzten zehn Minuten erforderlich.</p><form id="deleteAccountForm"><label>Zur Bestätigung KONTO LÖSCHEN eingeben<input name="confirmation" required autocomplete="off"></label><div class="actions"><button class="btn" type="submit">Unwiderruflich löschen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
+  dialog.innerHTML = `<div class="dialog-inner"><h2>App-Konto löschen</h2><p>Deine Biere, Fotos, eigenen Bewertungen, Ideen und Wünsche sowie persönlichen Daten werden gelöscht. Die Anfragen der Beteiligten bleiben ohne deine Kontaktdaten als Verlauf erhalten. Dein zentrales Konto bleibt bestehen. Für diesen Schritt ist eine Anmeldung in den letzten zehn Minuten erforderlich.</p><form id="deleteAccountForm"><label>Zur Bestätigung KONTO LÖSCHEN eingeben<input name="confirmation" required autocomplete="off"></label><div class="actions"><button class="btn" type="submit">Unwiderruflich löschen</button><button type="button" class="btn secondary" data-close>Abbrechen</button></div></form></div>`;
   if (!dialog.open) dialog.showModal();
   const form=document.querySelector("#deleteAccountForm");
   onSubmit(form,async()=>{
     await api("profile",{method:"DELETE",body:JSON.stringify(Object.fromEntries(new FormData(form)))});
-    dialog.close(); location.reload();
+    dialog.close(); reloadAfterSignout();
   });
 }
 async function manageBlocks() {
