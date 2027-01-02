@@ -37,21 +37,38 @@ jobs:
           - 27017:27017
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci && npm run build
-      - name: ZAP against isolated synthetic instance
+      - name: Build runtime image for DAST
+        run: docker build --pull -t probier-mein-bier:dast .
+      - name: Test ZAP registry fallback
+        run: bash test/pull-zap-image.sh
+      - name: Pull ZAP (official registries)
+        id: zap
         run: |
-          NODE_ENV=test PORT=3411 SEED_DEMO=true MONGODB_DB=pmb_zap_test PUBLIC_URL=http://127.0.0.1:3411/ node dist/server.js > /tmp/pmb-zap.log 2>&1 &
-          app_pid=$!
+          image=$(bash scripts/pull-zap-image.sh)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: ZAP against isolated synthetic runtime container
+        env:
+          ZAP_IMAGE: ${{ steps.zap.outputs.image }}
+        run: |
           zap_dir=$(mktemp -d)
-          trap 'status=$?; if [ "$status" -ne 0 ]; then cat /tmp/pmb-zap.log; fi; kill "$app_pid" 2>/dev/null || true; rm -rf "$zap_dir"' EXIT
+          app_id=""
+          cleanup() {
+            status=$?
+            if [ -n "$app_id" ]; then
+              if [ "$status" -ne 0 ]; then docker logs "$app_id" 2>&1 || true; fi
+              docker rm -f "$app_id" >/dev/null 2>&1 || true
+            fi
+            rm -rf "$zap_dir" || true
+          }
+          trap cleanup EXIT
+          app_id=$(docker run -d --network host \
+            -e NODE_ENV=test -e PORT=3411 -e SEED_DEMO=true -e MONGODB_DB=pmb_zap_test \
+            -e MONGODB_URI=mongodb://127.0.0.1:27017 -e PUBLIC_URL=http://127.0.0.1:3411/ \
+            probier-mein-bier:dast)
           ready=false
           for i in {1..60}; do
-            if ! kill -0 "$app_pid" 2>/dev/null; then
-              echo "::error::Backend terminated during startup"
+            if [ "$(docker inspect -f '{{.State.Running}}' "$app_id")" != true ]; then
+              echo "::error::Backend container terminated during startup"
               exit 1
             fi
             if curl -fs --max-time 2 http://127.0.0.1:3411/health/ready >/dev/null 2>&1; then
@@ -61,7 +78,7 @@ jobs:
             sleep 1
           done
           if [ "$ready" != true ]; then
-            echo "::error::Backend did not become ready"
+            echo "::error::Backend container did not become ready"
             exit 1
           fi
           curl -fsS http://127.0.0.1:3411/health/ready
@@ -69,4 +86,4 @@ jobs:
           cp .github/zap/rules.tsv "$zap_dir/rules.tsv"
           # The ZAP container writes its automation plan as a different UID.
           chmod 0777 "$zap_dir"
-          docker run --rm --network host -v "$zap_dir:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:3411/ -c rules.tsv
+          docker run --pull=never --rm --network host -v "$zap_dir:/zap/wrk:rw" "$ZAP_IMAGE" zap-baseline.py -t http://127.0.0.1:3411/ -c rules.tsv

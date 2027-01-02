@@ -329,3 +329,48 @@ Integrations-/E2E-Tests, Container-Build und beide Scanner müssen in CI
 erneut ausgeführt werden. Insbesondere die tatsächlichen SeaSpider- und
 Google-Anmeldeabläufe nach COEP/COOP prüfen. Kein Freigabenachweis für
 ASVS Level 2 und keine behauptete Beseitigung aller Image-Befunde.
+
+### Nachtrag – CI-Befunde vom 02.01.2027 (0.6.20, Prüfkandidat)
+
+Der zweite Trivy-Bericht enthält 53 HIGH-Befunde, keine CRITICAL-Befunde.
+Die npm-Werkzeugbefunde sind nach Entfernung der Paketmanager verschwunden;
+die verbleibenden Befunde betreffen Debian-13-Systempakete (u. a. util-linux,
+dpkg, glibc, SQLite, systemd, ncurses und Perl), laut Bericht ohne
+bereitgestellte Fix-Version. Ein erneutes Debian-Paketupgrade allein reicht
+daher nicht aus. Trivy-Regeln, Severity-Grenze und Freigabe-Blockade bleiben
+unverändert, insbesondere kein ignore-unfixed und keine CVE-Ausnahmeliste.
+
+Der neue Prüfkandidat verwendet ein minimales Alpine-3.24-Laufzeitimage
+mit Node 22, CA-Zertifikaten, C++-/Atomic-Laufzeitbibliotheken und
+den Produktionsabhängigkeiten. Node und native Module werden auf derselben
+Alpine-Version gebaut; package-lock.json enthält die musl-x64/arm64-Pakete
+für Sharp/libvips. Der Build muss als UID 1000 tatsächlich ein JPEG erzeugen.
+Die Upload-UID, die Pfade, Entrypoint-Funktion (Node direkt), Healthchecks
+und Platform-Konfiguration bleiben unverändert. Der ABI-Wechsel von glibc
+auf musl ist ein Restrisiko, das vor einem Produktivupdate geprüft werden
+muss. Eine CVE-freie Alpine-Basis wird nicht behauptet.
+Referenzen:
+https://github.com/nodejs/docker-node/blob/main/docs/BestPractices.md
+https://sharp.pixelplumbing.com/install/
+
+Der ZAP-Lauf ist vor Scan-Beginn an Docker-Exitcode 125 gescheitert
+(fehlender Layer in GHCR). Die Backend-Readiness-Abfrage und beide Serverereignisse
+bestätigen die erfolgreiche Initialisierung. SeaSpider ist in diesem
+synthetischen Test ohne Credentials absichtlich nicht konfiguriert.
+Das Skript scripts/pull-zap-image.sh versucht den offiziellen GHCR-Download
+dreimal und verwendet bei Misserfolg den offiziellen Docker-Hub-Spiegel
+(drei weitere Versuche). Sind beide nicht verfügbar, schlägt der Job
+ausdrücklich fehl. Nur der Download wird wiederholt, nicht ein Scan mit
+Sicherheitsbefunden. DAST startet nun einen neu gebauten finalen App-Container
+mit isolierter Testdatenbank, statt das Backend auf dem Runner auszuführen.
+Der Scan bleibt verpflichtend; die bisherige ZAP-Regelkonfiguration gilt
+unverändert. Referenz: https://www.zaproxy.org/docs/docker/about/
+
+Nachweise: YAML-/Bash-Syntax, vier simulierte Download-Szenarien
+(Erfolg, Wiederholung, Registry-Fallback, beide Registries nicht erreichbar),
+Typecheck, Build und neun Unit-Tests lokal erfolgreich. Docker/Trivy/ZAP
+und der Alpine-Laufzeit-Build sind in der Arbeitsumgebung nicht ausführbar.
+Die Sicherheits- und vollständigen Integrations-/E2E-Scans sowie die
+Anmeldung und Bilderverarbeitung im neuen Laufzeitimage sind vor Freigabe
+in CI bzw. in einer Testinstanz zu verifizieren. Keine ASVS-Level-2-Freigabe
+und kein Produktivdeployment, solange die HIGH-Befunde nicht geklärt sind.
