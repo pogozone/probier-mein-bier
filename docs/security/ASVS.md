@@ -374,3 +374,23 @@ Die Sicherheits- und vollständigen Integrations-/E2E-Scans sowie die
 Anmeldung und Bilderverarbeitung im neuen Laufzeitimage sind vor Freigabe
 in CI bzw. in einer Testinstanz zu verifizieren. Keine ASVS-Level-2-Freigabe
 und kein Produktivdeployment, solange die HIGH-Befunde nicht geklärt sind.
+
+### Nachtrag – 0.6.21 (Bedienung)
+
+Der Druckbutton setzt eine aktive App-Anmeldung und mindestens eine in der
+bereits autorisierten Detailantwort enthaltene Bewertung voraus; dieselbe
+Bedingung gilt beim Klick. Keine zusätzlichen Review-Daten werden geladen,
+die serverseitigen Eigentums- und Blindverkostungsregeln bleiben unverändert.
+Die Live-Suche arbeitet weiterhin über die serverseitig paginierte und
+begrenzte Katalogabfrage, mit 200 ms Debounce für Texteingaben,
+Abbruch überholter Suchanfragen und Rücksetzen auf Seite 1. Keine Lockerung
+von Rate-Limits, Cookies, CSRF, CSP oder Cross-Origin-Schutz.
+
+Typecheck und Build bestanden; 27 Unit-/Integrationstests mit isolierter
+MongoDB 7 im sequenziellen Wiederholungslauf bestanden (erster Parallelversuch:
+ein Test durch EADDRINUSE bei der Testport-Zuteilung blockiert).
+Alle sechs Browser- und HTTP-Header-Tests bestanden, einschließlich
+verzögerter/überholter Suche, Tastaturschalter, Login-Link-Styling und
+Druckbutton für Gast, angemeldeten Nutzer ohne Bewertung und mit sichtbarer
+Bewertung. npm audit --omit=dev: 0 Befunde. Keine Änderung des Dockerfiles,
+keine erneute Image-/ZAP-Verifikation und kein ASVS-Level-2-Freigabenachweis.

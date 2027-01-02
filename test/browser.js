@@ -33,10 +33,15 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     return image?.complete && image.naturalWidth > 0;
   });
   await page.waitForSelector(".card");
+  assert.equal(await page.locator("#marketSearch button[type=submit]").count(), 0);
   await page.fill("#marketSearch [name=search]", "Isar");
-  await click("#marketSearch button[type=submit]");
-  await page.waitForSelector("article:has-text(\"Isar Lager\")");
+  await page.waitForFunction(() => document.querySelectorAll("#marketResults .card").length === 1 && document.querySelector("#marketResults").textContent.includes("Isar Lager"));
   await click("[data-reset-search]");
+  await page.locator('article:has-text("Kellerkind")').waitFor();
+  await page.getByRole("switch", {name: "Nur verfügbare Biere"}).check();
+  await page.locator('article:has-text("Kellerkind")').waitFor({state:"hidden"});
+  await page.getByRole("switch", {name: "Nur verfügbare Biere"}).uncheck();
+  await page.locator('article:has-text("Kellerkind")').waitFor();
   if (process.env.PORTFOLIO)
     await page.screenshot({ path: "docs/bierregal.png" });
   await click(".nav-link[data-view=new]");
@@ -61,6 +66,10 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
     .setInputFiles({ name: "bier2.png", mimeType: "image/png", buffer });
   await page.locator("#beerForm").evaluate((f) => f.requestSubmit());
   await page.waitForSelector('article:has-text("Melonaut Test") img');
+  await click('article:has-text("Melonaut Test") [data-detail]');
+  await page.getByRole("heading", {name:"Noch keine Bewertungen"}).waitFor();
+  assert.equal(await page.locator("[data-print-report]").count(), 0);
+  await click("[data-close]");
   await click("[data-workbench=profile]");
   assert.equal(
     await page.locator("#app input[type=email]").inputValue(),
@@ -91,6 +100,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   await page.waitForSelector("dialog .empty");
   assert.match(await page.innerText("dialog .empty"), /Melde dich an/);
   assert.equal(await page.locator(".sensory").count(), 0);
+  assert.equal(await page.locator("[data-print-report]").count(), 0);
   await click("[data-close]");
   await click('article:has-text("Melonaut Test") [data-request]');
   await login("a@example.org");
@@ -145,6 +155,7 @@ test("Zwei Brauer stellen ein Bier ein, fragen es an, bestätigen und bewerten",
   await click("#reviewForm .acid");
   await page.waitForSelector(".sensory");
   assert.match(await page.innerText(".sensory"), /melone/);
+  assert.equal(await page.locator("[data-print-report]").count(), 1);
   assert.equal(await page.locator(".review").count(), 1);
   assert.match(await page.innerText("dialog"), /nur deine eigene Bewertung/);
   await click("[data-revise]");

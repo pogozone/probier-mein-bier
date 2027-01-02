@@ -57,6 +57,8 @@ test("Hilfe und Rechtliches sind öffentlich, auch mit Unterpfad; Sprungmarken u
   for (const name of ["Impressum", "Nutzungsregeln & Disclaimer", "Datenschutz"]) {
     await page.getByRole("navigation", {name: "Informationen und Rechtliches"}).getByRole("link", {name, exact: true}).click();
     assert.equal(await page.locator("h1").innerText(), name);
+    assert.equal(await page.locator(".footer-links a").count(), 3);
+    assert.equal(await page.locator(".footer-links a", {hasText:"Was erwartet mich?"}).count(), 0);
     assert.deepEqual(await page.getByRole("navigation", {name:"Hauptnavigation"}).getByRole("link").allTextContents(),
       ["Was erwartet mich?", "Biere entdecken", "Meine Werkbank", "Ideen- und Wunschliste", "Bier einstellen"]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -163,4 +165,93 @@ test("Ideenliste im Browser: Gast, Erstellung, Bearbeitung, Admin und durchgäng
   assert.match(await adminCard.innerText(),/owner@example.org/);
   assert.equal(await adminCard.locator("[data-edit-idea]").count(),0);
   assert.equal(await adminCard.locator("[data-delete-idea]").count(),0);
+});
+
+test("Live-Suche, Verfügbarkeitsschalter, Login-Links und Druckberechtigung", async t => {
+  // Synthetic API responses isolate the frontend from MongoDB and allow inverted response timing.
+  const {start} = await fixture(t, true);
+  const base = await start({}, "/demo/biere/");
+  const page = await browserPage(t);
+  const seed = require("../data/seed.json");
+  const people = seed.users;
+  const beers = seed.beers.map(beer => ({...beer, owner: people.find(p => p.id === beer.ownerId), reviewCount: 0, averageScore: null, ratingsHidden:true}));
+  let actor = "", visibleReviews = false;
+  const calls = [];
+  await page.route("**/api/bootstrap?*", async route => {
+    const query = new URL(route.request().url()).searchParams;
+    const search = query.get("search") || "", available = query.get("available") === "1";
+    calls.push({search, available, page:query.get("page")});
+    // A previous response may arrive after a later query.
+    if (search === "Hopfen") await new Promise(resolve => setTimeout(resolve, 750));
+    const matching = beers.filter(b => (!available || b.available && b.bottles > 0) && (!search || [b.name,b.style,b.location.city].join(" ").toLowerCase().includes(search.toLowerCase())));
+    await route.fulfill({json:{currentUserId:actor, sea:false, admin:false, seaEnabled:true, mailEnabled:true, users:people, beers, requests:[], reviews:[], page:1, hasNext:false, workPage:1, workHasNext:false, marketIds:matching.map(b=>b.id)}}).catch(() => undefined);
+  });
+  await page.route("**/api/beers/*", route => {
+    const id = new URL(route.request().url()).pathname.split("/").pop();
+    const item = beers.find(b => b.id === id);
+    const reviews = visibleReviews ? [{id:"r1", reviewerId:"u1", reviewer:people[0], appearance:4, aroma:8, flavor:17, mouthfeel:4, overall:9,total:42,createdAt:"2026-12-01T12:00:00Z",notes:{}}] : [];
+    return route.fulfill({json:{beer:item, reviews, history:[], sensory:null, reviewsHidden:true}});
+  });
+  const cards = page.locator("#marketResults .card");
+  const search = page.locator("#marketSearch [name=search]");
+  const toggle = page.getByRole("switch", {name:"Nur verfügbare Biere"});
+  const count = async n => page.waitForFunction(n => document.querySelectorAll("#marketResults .card").length === n,n);
+  await page.goto(base);
+  await count(3);
+  assert.equal(await page.locator("#marketSearch button[type=submit]").count(),0);
+  assert.equal(await page.locator(".footer-links a").count(),3);
+  const switchBox = await toggle.boundingBox();
+  const textBox = await page.locator(".market-availability span").boundingBox();
+  assert.ok(Math.abs((switchBox.y+switchBox.height/2)-(textBox.y+textBox.height/2)) < 3);
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await count(2);
+  assert.equal(calls.at(-1).available,true);
+  await toggle.uncheck();
+  await count(3);
+  const slow = page.waitForRequest(req => new URL(req.url()).searchParams.get("search") === "Hopfen");
+  await search.fill("Hopfen");
+  await slow;
+  await search.fill("Isar");
+  await count(1);
+  assert.match(await cards.first().innerText(),/Isar Lager/);
+  assert.equal(await search.inputValue(),"Isar");
+  assert.ok(await search.evaluate(el=>el === document.activeElement));
+  await page.waitForTimeout(850);
+  assert.match(await cards.first().innerText(),/Isar Lager/);
+  const combined = page.waitForRequest(req => { const url=new URL(req.url()); return url.searchParams.get("available")==="1" && url.searchParams.get("search")==="Isar"; });
+  await toggle.check();
+  await combined;
+  await page.locator("[data-reset-search]").click();
+  await count(3);
+  assert.equal(await search.inputValue(),"");
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(calls.at(-1).page,"1");
+
+  await page.locator("[data-login]").click();
+  const styles = el => {const css=getComputedStyle(el);return [css.color,css.borderStyle,css.borderRadius,css.textDecorationLine,css.padding,css.fontSize];};
+  assert.deepEqual(await page.locator(".login-links a").first().evaluate(styles),await page.locator(".footer-links a").first().evaluate(styles));
+  await page.locator("[data-email-register]").click();
+  assert.equal(await page.locator(".login-links a").count(),2);
+  await page.locator("[data-close]").click();
+
+  // Deliberately return a synthetic visible review even as guest: print still requires login.
+  visibleReviews=true;
+  await cards.first().locator("[data-detail]").click();
+  await page.locator("dialog[open]").waitFor();
+  assert.equal(await page.locator("[data-print-report]").count(),0);
+  await page.locator("[data-close]").click();
+  actor="u1"; visibleReviews=false;
+  await page.reload();
+  await page.locator("[data-logout]").waitFor();
+  await cards.first().locator("[data-detail]").click();
+  await page.locator("dialog[open]").waitFor();
+  assert.equal(await page.locator("[data-print-report]").count(),0);
+  await page.locator("[data-close]").click();
+  visibleReviews=true;
+  await cards.first().locator("[data-detail]").click();
+  await page.locator("[data-print-report]").waitFor();
+  await page.evaluate(() => {window.print=()=>{window.__printed=true;};});
+  await page.locator("[data-print-report]").click();
+  assert.equal(await page.evaluate(()=>window.__printed),true);
 });

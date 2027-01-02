@@ -32,7 +32,7 @@ function loginBox(next, registration = false) {
       <div class="actions">${d.mailEnabled ? '<button class="btn secondary" data-email-register>Mit E-Mail bei SeaSpider registrieren</button>' : '<p class="small">Die Kontoerstellung per E-Mail ist derzeit nicht verfügbar.</p>'}<button class="btn secondary" data-google-register>Mit Google registrieren</button></div>`
         : registration ? '<p class="small">Du kannst jederzeit abbrechen und mit deinem bestätigten E-Mail-Zugang weitermachen.</p><button class="btn secondary" data-login-back>Zurück zur Anmeldung</button>' : '<p class="small">Die Anmeldung mit Konto ist momentan nicht verfügbar.</p>'
     }
-    <p class="small"><a href="./hilfe.html#registrierung">Anmeldearten erklärt</a> · <a href="./datenschutz.html">Datenschutz</a></p>
+    <nav class="login-links" aria-label="Informationen zur Anmeldung"><a href="./hilfe.html#registrierung">Anmeldearten erklärt</a><a href="./datenschutz.html">Datenschutz</a></nav>
     <div class="actions"><button class="btn secondary" data-close>Schließen</button></div></div>`;
   dialog.showModal();
   const form = document.querySelector("#login");

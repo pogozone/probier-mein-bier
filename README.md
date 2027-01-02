@@ -1,6 +1,8 @@
-# Probier mein Bier · 0.6.20
+# Probier mein Bier · 0.6.21
 
 Biere entdecken, tauschen und strukturiert verkosten. Das Regal ist öffentlich. Für eine Anfrage reicht ein sechsstelliger E-Mail-Code. SeaSpider ergänzt Vergleich, Langzeitauswertung und Export.
+
+**Neu in 0.6.21:** Live-Suche im gesamten Bierregal mit Verfügbarkeitsschalter, Druck/PDF nur bei Anmeldung und sichtbaren Bewertungen sowie einheitliche Login-Links.
 
 [Einrichtung und Aktualisierung](docs/ANMELDUNG.md) · [API und Betrieb](docs/BETRIEB.md) · [Portfolio](docs/PORTFOLIO.md) · [Administration](docs/ADMINISTRATION.md) · [Sicherheit und Betrieb](docs/security/BETRIEB.md) · [ASVS-Matrix](docs/security/ASVS.md) · [Release-Abnahme](docs/RELEASE-0.6.14.md)
 

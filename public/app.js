@@ -56,12 +56,85 @@ async function api(url, options = {}) {
   return body;
 }
 
-async function load(page = state.data?.page || 1) {
-  state.data = await api("/api/bootstrap?" + new URLSearchParams({ page, search: state.search, available: state.availableOnly ? "1" : "0", workPage: state.workPage }));
-  state.currentUserId = state.data.currentUserId;
+let bootstrapRevision = 0;
+let marketTimer = null;
+let marketRequest = null;
+let marketDirty = false;
+
+function marketFilter() {
+  return { search: state.search, available: state.availableOnly };
+}
+
+function filterMatches(filter) {
+  return filter.search === state.search && filter.available === state.availableOnly;
+}
+
+function bootstrapUrl(page, filter) {
+  return "/api/bootstrap?" + new URLSearchParams({
+    page, search: filter.search.trim(), available: filter.available ? "1" : "0", workPage: state.workPage,
+  });
+}
+
+function cancelMarketSearch() {
+  clearTimeout(marketTimer);
+  marketTimer = null;
+  marketRequest?.abort();
+  marketRequest = null;
+}
+
+function applyBootstrap(data, filter) {
+  state.data = data;
+  state.currentUserId = data.currentUserId;
+  marketDirty = !filterMatches(filter);
   accountBar();
   if (!state.currentUserId && !["market", "ideas"].includes(state.view)) state.view = "market";
   render();
+}
+
+async function load(page = state.data?.page || 1) {
+  cancelMarketSearch();
+  const revision = ++bootstrapRevision;
+  const filter = marketFilter();
+  const data = await api(bootstrapUrl(page, filter));
+  if (revision !== bootstrapRevision) return;
+  applyBootstrap(data, filter);
+}
+
+function marketPending(pending) {
+  const results = document.querySelector("#marketResults");
+  if (!results) return;
+  results.setAttribute("aria-busy", String(pending));
+  results.querySelectorAll("[data-page]").forEach(button => { button.disabled = pending; });
+}
+
+function queueMarketSearch(delay = 200) {
+  cancelMarketSearch();
+  marketDirty = true;
+  marketPending(true);
+  marketTimer = setTimeout(() => {
+    marketTimer = null;
+    void refreshMarket();
+  }, delay);
+}
+
+async function refreshMarket() {
+  if (state.view !== "market") return;
+  const controller = new AbortController();
+  marketRequest = controller;
+  const revision = ++bootstrapRevision;
+  const filter = marketFilter();
+  try {
+    const data = await api(bootstrapUrl(1, filter), { signal: controller.signal });
+    if (controller.signal.aborted || revision !== bootstrapRevision || state.view !== "market" || !filterMatches(filter)) return;
+    applyBootstrap(data, filter);
+  } catch (error) {
+    if (!controller.signal.aborted && revision === bootstrapRevision && state.view === "market") {
+      document.querySelector("#marketResults")?.setAttribute("aria-busy", "false");
+      flash(error.message);
+    }
+  } finally {
+    if (marketRequest === controller) marketRequest = null;
+  }
 }
 
 function onSubmit(form, handler) {
@@ -95,6 +168,7 @@ function flash(message) {
 }
 
 function setView(view) {
+  if (view !== "market") cancelMarketSearch();
   state.view = view;
   if (viewHashes[view]) {
     const url = new URL(location.href);
@@ -197,26 +271,42 @@ function beerCard(item) {
 }
 
 function renderMarket() {
+  if (!app.querySelector("#marketSearch")) {
+    app.innerHTML = `<div class="view-head">
+      <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
+      <p id="marketCount"></p>
+    </div>
+    <form id="marketSearch" class="market-search" role="search">
+      <label class="market-query">Biere suchen<input type="search" name="search" maxlength="80" placeholder="Bier, Stil oder Ort" value="${esc(state.search)}"></label>
+      <label class="market-availability"><input type="checkbox" role="switch" name="available" ${state.availableOnly ? "checked" : ""}><span>Nur verfügbare Biere</span></label>
+      <button type="button" class="btn secondary" data-reset-search>Zurücksetzen</button>
+    </form>
+    <div id="marketResults"></div>`;
+    const form = app.querySelector("#marketSearch");
+    const updateFilter = (delay) => {
+      state.search = form.elements.search.value;
+      state.availableOnly = form.elements.available.checked;
+      queueMarketSearch(delay);
+    };
+    form.elements.search.addEventListener("input", () => updateFilter(200));
+    form.elements.available.addEventListener("change", () => updateFilter(0));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      updateFilter(0);
+    });
+  }
+
   const beers = state.data.marketIds.map(beer).filter(Boolean);
-  const availableCount = beers.filter(
-    (item) => item.available && Number(item.bottles) > 0,
-  ).length;
-  app.innerHTML = `<div class="view-head">
-    <div><div class="kicker">Bierregal</div><h2>Alle eingestellten Biere</h2></div>
-    <p>${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar. Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht.</p>
-  </div>
-  <form id="marketSearch" class="market-search"><label>Biere suchen<input name="search" maxlength="80" placeholder="Bier, Stil oder Ort" value="${esc(state.search)}"></label><label class="check"><input type="checkbox" name="available" ${state.availableOnly ? "checked" : ""}> Nur verfügbare Biere</label><button class="btn" type="submit">Suchen</button><button type="button" class="btn secondary" data-reset-search>Zurücksetzen</button></form>
-  <div class="grid">${beers.length ? beers.map(beerCard).join("") : '<div class="empty">Noch kein Bier eingestellt.</div>'}</div>
-  <nav class="pager" aria-label="Bierregal">
-  ${state.data.page > 1 ? '<button class="btn secondary" data-page="-1">Zurück</button>' : ""}
-  Seite ${state.data.page}
-  ${state.data.hasNext ? '<button class="btn" data-page="1">Weiter</button>' : ""}</nav>`;
-  onSubmit(document.querySelector("#marketSearch"), async () => {
-    const form = document.querySelector("#marketSearch");
-    state.search = form.elements.search.value.trim();
-    state.availableOnly = form.elements.available.checked;
-    await load(1);
-  });
+  const availableCount = beers.filter(item => item.available && Number(item.bottles) > 0).length;
+  app.querySelector("#marketCount").textContent =
+    `${beers.length} Biere auf dieser Seite, davon ${availableCount} gerade verfügbar.${state.availableOnly ? "" : " Auch vergebene Sude bleiben sichtbar – nur anfragen kann man sie nicht."}`;
+  app.querySelector("#marketResults").innerHTML = `<div class="grid">${beers.length ? beers.map(beerCard).join("") : '<div class="empty">' + (state.search.trim() || state.availableOnly ? "Keine passenden Biere gefunden." : "Noch kein Bier eingestellt.") + '</div>'}</div>
+    <nav class="pager" aria-label="Bierregal">
+    ${state.data.page > 1 ? '<button class="btn secondary" data-page="-1">Zurück</button>' : ""}
+    Seite ${state.data.page}
+    ${state.data.hasNext ? '<button class="btn" data-page="1">Weiter</button>' : ""}</nav>`;
+  if (marketDirty && !marketTimer && !marketRequest) queueMarketSearch(0);
+  marketPending(marketDirty);
 }
 
 function requestDescription(request) {
@@ -664,6 +754,10 @@ function reviewAccessHint(detail) {
   return '<div class="empty"><p>Du hast dieses Bier angefragt, aber noch nicht bewertet. Deshalb siehst du die Bewertungen anderer gerade nicht.</p><p>So werden die Bewertungen sichtbar:</p><ol><li>Warte, bis der Brauer den Versand oder die Übergabe bestätigt hat.</li><li>Öffne „Meine Anfragen“ und klicke auf „Bewertung schreiben“.</li><li>Bewerte das Bier und speichere. Jetzt siehst du alle Bewertungen.</li></ol><p>Auch wenn deine Anfrage abgelehnt wird oder du sie zurückziehst, sind die Bewertungen wieder sichtbar.</p><button class="btn secondary" data-my-requests>Zu meinen Anfragen</button></div>';
 }
 
+function canPrintReport(detail) {
+  return Boolean(state.currentUserId && detail?.reviews?.length);
+}
+
 async function openDetail(beerId, focusReview) {
   const detail = await api(`/api/beers/${encodeURIComponent(beerId)}`);
   const item = detail.beer;
@@ -681,7 +775,7 @@ async function openDetail(beerId, focusReview) {
     ${historyHtml(detail.history)}
     ${detail.reviews.length ? detail.reviews.map(reviewHtml).join("") : ""}
     ${reviewAccessHint(detail)}
-    <div class="actions">${state.currentUserId && item.ownerId !== state.currentUserId ? `<button class="btn secondary" data-report-beer="${esc(item.id)}">Bier melden</button><button class="btn secondary" data-block-user="${esc(item.ownerId)}">Brauer blockieren</button>` : ""}<button class="btn secondary" data-print-report>Verkostungsbericht drucken / PDF</button><button class="btn secondary" data-close>Schließen</button></div>
+    <div class="actions">${state.currentUserId && item.ownerId !== state.currentUserId ? `<button class="btn secondary" data-report-beer="${esc(item.id)}">Bier melden</button><button class="btn secondary" data-block-user="${esc(item.ownerId)}">Brauer blockieren</button>` : ""}${canPrintReport(detail) ? '<button class="btn secondary" data-print-report>Verkostungsbericht drucken / PDF</button>' : ""}<button class="btn secondary" data-close>Schließen</button></div>
   </div>`;
   if (!dialog.open) dialog.showModal();
   if (focusReview) {
@@ -840,7 +934,13 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if ("dashboard" in d) return await showDashboard();
-    if ("resetSearch" in d) { state.search = ""; state.availableOnly = false; return await load(1); }
+    if ("resetSearch" in d) {
+      state.search = "";
+      state.availableOnly = false;
+      const form = app.querySelector("#marketSearch");
+      if (form) { form.elements.search.value = ""; form.elements.available.checked = false; }
+      return queueMarketSearch(0);
+    }
     if (d.workPage) { state.workPage += Number(d.workPage); return await load(); }
     if ("personalExport" in d) return await exportPersonalData();
     if ("deleteAccount" in d) return openAccountDelete();
@@ -852,7 +952,10 @@ document.addEventListener("click", async (event) => {
       if (dialog.open) dialog.close(); return flash("Brauer blockiert. Du kannst die Sperre in Meine Daten aufheben.");
     }
     if (d.reportBeer) return openReport(d.reportBeer);
-    if ("printReport" in d) return window.print();
+    if ("printReport" in d) {
+      if (dialog.open && canPrintReport(state.detail)) window.print();
+      return;
+    }
     if (
       !state.currentUserId &&
       (d.request || d.view === "new" || d.view === "mine")
